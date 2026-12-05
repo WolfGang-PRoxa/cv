@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
 ### Added
 
 - Sync with a GitHub or Google account: new “GitHub or Google account” choice in Settings › Sync between computers. Sign-in happens in the browser; the reference CV and generated CVs then go through the CV Studio sync service (`cv.romainpiau.dev`), with no password to remember. The service only reads the account identity and refuses an upload that would overwrite a version sent meanwhile by another computer. “Change account” and “Sign in again” are offered in the same card. The “Synced folder” mode stays available.
