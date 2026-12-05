@@ -10,6 +10,8 @@
 // 3. Vérifie que le tag `vX.Y.Z` n'existe ni en local ni sur GitHub.
 // 4. Lance `npm run check` et `npm test`.
 // 5. Crée le tag annoté `vX.Y.Z`, l'envoie sur GitHub et affiche le lien vers le workflow.
+//    Le tag porte l'identité (nom, e-mail) de l'auteur du commit « Release X.Y.Z », quelle que
+//    soit la configuration git du poste ou de l'outil qui lance le script.
 //
 // Aucun jeton GitHub ni GitHub CLI n'est nécessaire : seul `git push` est utilisé.
 // `npm run dist` reste disponible pour construire un installeur de test sur le PC.
@@ -38,11 +40,12 @@ function step(message) {
 }
 
 /** Exécute une commande. `capture` : renvoie la sortie au lieu de l'afficher. */
-function run(command, args, { capture = false, allowFailure = false, shell = false } = {}) {
+function run(command, args, { capture = false, allowFailure = false, shell = false, env } = {}) {
   const result = spawnSync(command, args, {
     cwd: root,
     encoding: 'utf8',
     shell,
+    env: env ? { ...process.env, ...env } : process.env,
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
   });
   if (result.error) fail(`Impossible de lancer « ${command} » : ${result.error.message}`);
@@ -122,7 +125,15 @@ npm('test');
 
 /* 5. Tag et envoi -------------------------------------------------------- */
 step(`Création et envoi du tag ${tag}`);
-run('git', ['tag', '-a', tag, '-m', `CV Studio ${version}`]);
+// Signataire du tag = auteur du commit publié (git prend le « committer » pour signer un tag).
+const [authorName, authorEmail] = run('git', ['log', '-1', '--format=%an%n%ae', 'HEAD'], { capture: true }).out.split(
+  '\n',
+);
+if (!authorName || !authorEmail) fail('Auteur du dernier commit illisible.');
+console.log(`  Tag signé par l'auteur du commit : ${authorName}`);
+run('git', ['tag', '-a', tag, '-m', `CV Studio ${version}`], {
+  env: { GIT_COMMITTER_NAME: authorName, GIT_COMMITTER_EMAIL: authorEmail },
+});
 const push = run('git', ['push', 'origin', tag], { allowFailure: true });
 if (!push.ok) {
   run('git', ['tag', '-d', tag], { capture: true, allowFailure: true });
