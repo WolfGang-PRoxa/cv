@@ -246,6 +246,8 @@ function iconField(field, target, ctx) {
 
 /* -- Image ---------------------------------------------------------- */
 
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
 function imageField(field, target, ctx) {
   const value = target[field.key] || '';
   const fileInput = h('input', {
@@ -255,8 +257,8 @@ function imageField(field, target, ctx) {
     onChange: async (event) => {
       const file = event.target.files?.[0];
       if (!file) return;
-      if (file.size > 4 * 1024 * 1024) {
-        toast('Image trop lourde (4 Mo maximum).', { type: 'error' });
+      if (file.size > MAX_IMAGE_BYTES) {
+        toast('Image trop lourde (10 Mo maximum).', { type: 'error' });
         return;
       }
       target[field.key] = await readFileAsDataUrl(file);

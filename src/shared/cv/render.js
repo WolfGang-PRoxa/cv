@@ -114,7 +114,8 @@ function renderHero(cv, ctx) {
           <img class="portrait" src="${escapeAttr(hero.photo)}" alt="${escapeAttr(hero.photoAlt || '')}">
         </div>`
     : '';
-  return `<header class="hero"${ctx.mark(hero.id)}>
+  // Sans photo, la grille de l'en-tête perd sa première colonne (voir .hero--no-photo).
+  return `<header class="hero${photo ? '' : ' hero--no-photo'}"${ctx.mark(hero.id)}>
         ${photo}
         <div class="identity">
           <h1 id="cv-name">${plain(hero.firstName)}${hero.firstName && hero.lastName ? '<br>' : ''}${plain(hero.lastName)}</h1>

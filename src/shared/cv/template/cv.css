@@ -203,6 +203,13 @@ body.modal-open {
   color: #fff;
   background: linear-gradient(116deg, #153b78 0%, #155caa 50%, #087b86 100%);
 }
+/* Sans photo : pas de colonne vide, le nom et les coordonnées gardent leur place. */
+.hero--no-photo {
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 0.76fr);
+}
+.hero--no-photo .hero-bottom {
+  grid-column: 1 / -1;
+}
 .hero::after {
   content: '';
   position: absolute;
@@ -960,6 +967,9 @@ html[data-theme='dark'] .theme-button:focus-visible {
     gap: 20px;
     padding: 32px;
   }
+  .hero--no-photo {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .portrait-wrap {
     width: 112px;
     height: 112px;
@@ -1037,6 +1047,9 @@ html[data-theme='dark'] .theme-button:focus-visible {
     grid-template-columns: 82px minmax(0, 1fr);
     gap: 16px;
     padding: 25px 20px 22px;
+  }
+  .hero--no-photo {
+    grid-template-columns: minmax(0, 1fr);
   }
   .portrait-wrap {
     width: 82px;
@@ -2039,6 +2052,9 @@ html[data-theme='dark'] .pix-detail-image {
     padding: 24px 26px 21px;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+  .hero--no-photo {
+    grid-template-columns: minmax(0, 1fr) minmax(205px, 0.76fr);
   }
   .portrait-wrap {
     width: 100px;
