@@ -11,7 +11,7 @@ The service that carries the reference CV and generated CVs from one computer to
 - **Items**: the base (`base`) and each generated CV (`cv:<id>`), as JSON. Each content is stored in R2 under its SHA-256 fingerprint (`c/<account>/<fingerprint>`), and D1 keeps the list (key, fingerprint, size, version). CV Studio reads the list (`GET /v1/items`), runs the three-way merge (`src/shared/sync-merge.js`), then uploads or downloads what changed.
 - **Never overwritten by mistake**: an upload (`PUT /v1/items`) or a deletion gives the fingerprint the computer started from (`base`). If the item changed on the service meanwhile, the answer is `409`, and CV Studio merges again with the new version (a CV changed on two computers is duplicated; for the reference CV, the app asks which version to keep).
 - **Cleanup**: a content no longer used (item deleted or replaced) is erased from R2 and D1 after 30 days (daily cron).
-- **Limits**: 500 MB per account by default (`DEFAULT_QUOTA`), 60 MB per item (`MAX_SIZE`). A 10 MB image weighs about 13.5 MB in a CV’s JSON. An account can be blocked or given another quota (see “Administration”).
+- **Limits**: 100 MB per account by default (`DEFAULT_QUOTA`), 20 MB per item (`MAX_SIZE`). A 10 MB image weighs about 13.5 MB in a CV’s JSON. An account can be blocked or given another quota (see “Administration”).
 
 ## Deployment
 

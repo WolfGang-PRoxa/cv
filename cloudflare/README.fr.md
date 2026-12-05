@@ -11,7 +11,7 @@ Le service qui fait passer le CV de référence et les CV générés d'un poste 
 - **Éléments** : la base (`base`) et chaque CV généré (`cv:<id>`), sous forme de JSON. Chaque contenu est rangé dans R2 sous son empreinte SHA-256 (`c/<compte>/<empreinte>`), et D1 tient la liste (clé, empreinte, taille, version). CV Studio lit la liste (`GET /v1/items`), fait la fusion à trois versions (`src/shared/sync-merge.js`), puis envoie ou récupère ce qui a changé.
 - **Jamais d'écrasement par erreur** : un envoi (`PUT /v1/items`) ou une suppression donne l'empreinte dont le poste est parti (`base`). Si l'élément a changé sur le service entre-temps, la réponse est `409`, et CV Studio refait la fusion avec la nouvelle version (un CV modifié sur deux postes est dédoublé ; pour le CV de référence, l'application demande quelle version garder).
 - **Nettoyage** : un contenu qui ne sert plus (élément supprimé ou remplacé) est effacé de R2 et de D1 après 30 jours (cron quotidien).
-- **Limites** : 500 Mo par compte par défaut (`DEFAULT_QUOTA`), 60 Mo par élément (`MAX_SIZE`). Une image de 10 Mo pèse environ 13,5 Mo dans le JSON d'un CV. Un compte peut être bloqué ou recevoir un autre quota (voir « Administration »).
+- **Limites** : 100 Mo par compte par défaut (`DEFAULT_QUOTA`), 20 Mo par élément (`MAX_SIZE`). Une image de 10 Mo pèse environ 13,5 Mo dans le JSON d'un CV. Un compte peut être bloqué ou recevoir un autre quota (voir « Administration »).
 
 ## Déploiement
 

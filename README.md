@@ -45,13 +45,12 @@ In long text fields:
 ### Settings
 
 - **Automatic updates** (on by default): at launch, the app checks GitHub releases, downloads the new version in the background and installs it on exit. A button also lets you restart right away to install it.
-- **Sync between computers**: the reference CV and generated CVs show up automatically on each of your computers. Four choices:
+- **Sync between computers**: the reference CV and generated CVs show up automatically on each of your computers. Three choices:
   - _Off_ (default): data stays on the computer;
-  - _GitHub or Google account_: sign-in in the browser with a GitHub or Google account to the CV Studio sync service (`cv.romainpiau.dev`, a Cloudflare Worker: see [cloudflare/README.md](cloudflare/README.md)). The service only reads the account identity, then revokes the access it got at once; no access to repositories, emails or files is requested. The computer gets its own key, kept encrypted by Windows. Same pace as the Gist mode (upload three seconds after each save, download at launch, when returning to the window and every ten minutes). The service refuses an upload that would overwrite a version sent meanwhile by another computer: the app then merges again. Data is kept by the service without end-to-end encryption (unlike the Gist mode);
+  - _GitHub or Google account_: sign-in in the browser with a GitHub or Google account to the CV Studio sync service (`cv.romainpiau.dev`, a Cloudflare Worker: see [cloudflare/README.md](cloudflare/README.md)). The service only reads the account identity, then revokes the access it got at once; no access to repositories, emails or files is requested. The computer gets its own key, kept encrypted by Windows. Upload three seconds after each save, download at launch, when returning to the window and every ten minutes. The service refuses an upload that would overwrite a version sent meanwhile by another computer: the app then merges again. Data is kept by the service without end-to-end encryption. A CV changed on two computers between two syncs is kept twice; for the reference CV, the app asks which version to keep and saves the other one in the app folder;
   - _Synced folder_: data is saved in a chosen folder (OneDrive, Dropbox, Google Drive…) that this service syncs. A folder that already holds data (created on another computer) is used as is; otherwise the computer’s data is copied into it. A change made elsewhere is reloaded at once;
-  - _GitHub, encrypted_: data is encrypted with a password (AES-256-GCM, key derived with scrypt) then sent to a secret Gist in the user’s GitHub account. GitHub only receives unreadable data, file names included; the password is never sent and its key is kept encrypted by Windows. Upload three seconds after each save, download at launch, when returning to the window and every ten minutes. The same password is asked on each computer (a different password is refused). A CV changed on two computers between two syncs is kept twice; for the reference CV, the app asks which version to keep and saves the other one in the app folder.
 
-  Settings (window, theme, token) stay specific to each computer. For the Gist mode, the token used is the “Publish to GitHub” one or GitHub CLI’s; a fine-grained token needs the “Gists” account permission with read and write access.
+  Settings (window, theme, token) stay specific to each computer. The “GitHub, encrypted” mode (secret Gist, versions 0.5 and 0.6) was removed in 0.7.0: a computer that used it switches to “Off”, keeps its data and shows a message inviting it to sign in to an account.
 
 - **Shortcuts**: creates a “CV Studio” shortcut on the Desktop and in the Start menu. For each location, the app shows what it finds and acts accordingly:
   - no shortcut: “Créer le raccourci” (create) button;
@@ -168,7 +167,7 @@ src/
     exporter.js         PDF, HTML, JSON exports
     updater.js          Automatic updates (electron-updater)
     github.js           Publishing CVs as GitHub releases
-    sync.js             Sync between computers (account, folder or encrypted Gist)
+    sync.js             Sync between computers (account or folder)
     sync-service.js     Sync service client and browser sign-in (tested)
     sync-crypto.js      Encryption of synced data (checked by check.mjs)
     window-bounds.js    Window size and position at launch

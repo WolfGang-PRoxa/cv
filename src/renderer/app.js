@@ -125,6 +125,10 @@ async function start() {
   });
   const initial = new URLSearchParams(location.search).get('view');
   navigate(VIEWS[initial] ? initial : 'library');
+  if (state.sync.notice === 'gist-retired')
+    toast('La synchronisation par Gist n’existe plus : connectez ce poste à votre compte dans les paramètres.', {
+      duration: 9000,
+    });
   window.cvStudio = { navigate }; // utilisé par les captures d'écran automatiques
 }
 

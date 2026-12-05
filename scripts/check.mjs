@@ -184,31 +184,6 @@ check(
   'Deux bases différentes au premier essai doivent être signalées.',
 );
 
-/* Synchronisation : chiffrement */
-const sc2 = await import(pathToFileURL(path.join(root, 'src', 'main', 'sync-crypto.js')).href);
-const kdf = { ...sc2.KDF, N: 2 ** 10 }; // paramètres allégés pour le test
-const salt = sc2.newSalt();
-const key = await sc2.deriveKey('mot de passe', salt, kdf);
-const sealed = sc2.seal(key, { key: 'base', value: base });
-check(
-  !sealed.includes('Camille') && JSON.stringify(sc2.open(key, sealed).value) === JSON.stringify(base),
-  'Chiffrement ou déchiffrement incorrect.',
-);
-const wrongKey = await sc2.deriveKey('autre mot de passe', salt, kdf);
-let refused = false;
-try {
-  sc2.open(wrongKey, sealed);
-} catch (error) {
-  refused = error.code === 'BAD_KEY';
-}
-check(refused, 'Un mauvais mot de passe n’est pas détecté.');
-check(
-  sc2.fileNameFor(key, 'cv:abc') === sc2.fileNameFor(key, 'cv:abc') &&
-    sc2.fileNameFor(key, 'cv:abc') !== sc2.fileNameFor(wrongKey, 'cv:abc') &&
-    !sc2.fileNameFor(key, 'cv:abc').includes('abc'),
-  'Noms de fichiers distants incorrects.',
-);
-
 if (failures.length) {
   console.error(`✗ ${failures.length} problème(s) :\n- ${failures.join('\n- ')}`);
   process.exit(1);

@@ -44,7 +44,7 @@ contextBridge.exposeInMainWorld('studio', {
   sync: {
     status: () => invoke('sync:status'),
     chooseFolder: () => invoke('sync:choose-folder'),
-    enableGist: (passphrase) => invoke('sync:enable-gist', passphrase),
+    dismissNotice: () => invoke('sync:dismiss-notice'),
     providers: () => invoke('sync:providers'),
     enableCloud: (provider, options) => invoke('sync:enable-cloud', provider, options),
     cancelSignIn: () => invoke('sync:cancel-sign-in'),

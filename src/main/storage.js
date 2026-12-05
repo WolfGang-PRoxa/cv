@@ -20,11 +20,11 @@ export const DEFAULT_SETTINGS = {
   // `token` : jeton chiffré (« enc:… »), jamais transmis à l'interface.
   github: { repo: '', token: '' },
   // Synchronisation entre postes : 'off', 'cloud' (compte GitHub ou Google, service
-  // cv.romainpiau.dev), 'folder' (dossier synchronisé, ex. OneDrive) ou 'gist' (Gist
-  // secret chiffré). `token` (clé du poste pour le service) et `key` (clé de
-  // chiffrement du Gist) sont protégés (« enc:… ») et jamais transmis à l'interface.
+  // cv.romainpiau.dev) ou 'folder' (dossier synchronisé, ex. OneDrive). `token` (clé du
+  // poste pour le service) est protégé (« enc:… ») et jamais transmis à l'interface.
   // `login` : nom du compte affiché ; `provider` : 'github' ou 'google'.
-  sync: { mode: 'off', folder: '', gistId: '', salt: '', key: '', token: '', account: '', provider: '', login: '' },
+  // `gistRetired` : ce poste utilisait le mode Gist, retiré en 0.7.0 (message à afficher).
+  sync: { mode: 'off', folder: '', token: '', account: '', provider: '', login: '', gistRetired: false },
   window: {
     mode: 'maximized',
     bounds: { x: 120, y: 80, width: 1400, height: 900 },

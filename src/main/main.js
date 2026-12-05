@@ -222,7 +222,7 @@ function registerIpc() {
 
   handle('sync:status', () => sync.getStatus());
   handle('sync:choose-folder', () => sync.chooseFolder());
-  handle('sync:enable-gist', (passphrase) => sync.enableGist(String(passphrase || '')));
+  handle('sync:dismiss-notice', () => sync.dismissNotice());
   handle('sync:providers', () => sync.cloudProviders());
   handle('sync:enable-cloud', (provider, options) =>
     sync.enableCloud(String(provider || ''), { choose: Boolean(options?.choose) }),

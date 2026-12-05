@@ -503,7 +503,7 @@ function createGithubCard(settings) {
     h(
       'p',
       { class: 'field-hint' },
-      'Jeton à accès précis limité au dépôt, avec la permission « Contents » en lecture et écriture (et la permission de compte « Gists » en lecture et écriture pour la synchronisation). Il est chiffré par Windows et ne quitte pas cet ordinateur. ',
+      'Jeton à accès précis limité au dépôt, avec la permission « Contents » en lecture et écriture. Il est chiffré par Windows et ne quitte pas cet ordinateur. ',
       h(
         'a',
         { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener' },
@@ -536,24 +536,16 @@ export function describeSync(sync) {
     };
   }
   if (sync?.mode === 'folder') return { tone: 'ok', text: `Données enregistrées dans ${sync.folder}.` };
-  if (sync?.mode === 'gist') {
-    if (sync.state === 'syncing') return { tone: 'muted', text: 'Synchronisation en cours…' };
-    const who = sync.login ? ` (compte ${sync.login})` : '';
-    return {
-      tone: 'ok',
-      text: time ? `Synchronisé avec GitHub${who} à ${time}.` : `Synchronisation GitHub active${who}.`,
-    };
-  }
   return { tone: 'muted', text: 'Les données restent sur ce poste.' };
 }
 
 const PROVIDER_NAMES = { github: 'GitHub', google: 'Google' };
 
-/** Carte « Synchronisation » : aucune, compte GitHub ou Google, dossier synchronisé ou Gist secret chiffré. */
+/** Carte « Synchronisation » : aucune, compte GitHub ou Google, ou dossier synchronisé. */
 function createSyncCard(cleanups) {
   const statusLine = h('div', { class: 'github-status' });
   const body = h('div', { class: 'sync-body' });
-  let pendingMode = null; // mode choisi mais pas encore activé (choix du compte, mot de passe du Gist)
+  let pendingMode = null; // « cloud » choisi mais pas encore connecté (choix du compte)
   let chooseAccount = false; // « Changer de compte » : le fournisseur propose de choisir le compte
   let busy = false;
   let signingIn = null; // fournisseur dont la page de connexion est ouverte dans le navigateur
@@ -595,8 +587,8 @@ function createSyncCard(cleanups) {
       render();
       return;
     }
-    if (mode === 'gist' || mode === 'cloud' || mode === 'cloud-change') {
-      pendingMode = mode === 'gist' ? 'gist' : 'cloud';
+    if (mode === 'cloud' || mode === 'cloud-change') {
+      pendingMode = 'cloud';
       chooseAccount = mode === 'cloud-change';
       render();
       return;
@@ -619,9 +611,7 @@ function createSyncCard(cleanups) {
       message:
         current === 'folder'
           ? 'Les données du dossier synchronisé sont recopiées sur ce poste, puis l’application les enregistre de nouveau dans son propre dossier.'
-          : current === 'cloud'
-            ? 'Ce poste est déconnecté du service de synchronisation : il n’enverra plus ses modifications et ne recevra plus celles des autres postes. Les données restent sur ce poste et sur le service, pour vos autres postes.'
-            : 'Ce poste n’enverra plus ses modifications et ne recevra plus celles des autres postes. Les données synchronisées sur GitHub ne sont pas supprimées.',
+          : 'Ce poste est déconnecté du service de synchronisation : il n’enverra plus ses modifications et ne recevra plus celles des autres postes. Les données restent sur ce poste et sur le service, pour vos autres postes.',
       confirmLabel: 'Désactiver',
       danger: true,
     });
@@ -735,61 +725,6 @@ function createSyncCard(cleanups) {
     return h('div', { class: 'sync-form' }, ...parts.filter(Boolean));
   }
 
-  function gistForm() {
-    const pass = h('input', {
-      class: 'input',
-      type: 'password',
-      autocomplete: 'new-password',
-      placeholder: 'Au moins 8 caractères',
-    });
-    const confirm = h('input', { class: 'input', type: 'password', autocomplete: 'new-password' });
-    const enable = async () => {
-      if (pass.value.length < 8) {
-        toast('Le mot de passe doit contenir au moins 8 caractères.', { type: 'error' });
-        return;
-      }
-      if (pass.value !== confirm.value) {
-        toast('Les deux mots de passe sont différents.', { type: 'error' });
-        return;
-      }
-      await guarded(async () => {
-        state.sync = await api.sync.enableGist(pass.value);
-        pendingMode = null;
-        if (state.sync.state === 'error')
-          toast(`Synchronisation : ${state.sync.error}`, { type: 'error', duration: 7000 });
-        else toast('Synchronisation GitHub activée');
-      });
-    };
-    return h(
-      'div',
-      { class: 'sync-form' },
-      h(
-        'div',
-        { class: 'grid-2' },
-        h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Mot de passe de synchronisation'), pass),
-        h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Confirmation'), confirm),
-      ),
-      h(
-        'p',
-        { class: 'field-hint' },
-        'Utiliser le même mot de passe sur chaque poste. Il chiffre les données avant leur envoi et n’est jamais transmis : GitHub ne voit que des données illisibles, dans un Gist secret de votre compte. ',
-        'Sans lui, les données synchronisées ne peuvent pas être relues ; celles de vos postes restent intactes. Le jeton de « Publication sur GitHub » (ou GitHub CLI) est utilisé.',
-      ),
-      h(
-        'div',
-        { class: 'row row--wrap' },
-        button('Activer la synchronisation', { icon: 'lock', size: 'small', variant: 'primary', onClick: enable }),
-        button('Annuler', {
-          size: 'small',
-          onClick: () => {
-            pendingMode = null;
-            render();
-          },
-        }),
-      ),
-    );
-  }
-
   function render() {
     const sync = state.sync;
     const shown = pendingMode || sync.mode || 'off';
@@ -803,8 +738,8 @@ function createSyncCard(cleanups) {
       h('span', {}, text),
     );
     const parts = [];
-    if (pendingMode === 'gist') parts.push(gistForm());
-    else if (pendingMode === 'cloud') parts.push(cloudForm());
+    if (sync.notice === 'gist-retired') parts.push(gistRetiredNotice());
+    if (pendingMode === 'cloud') parts.push(cloudForm());
     else if (sync.mode === 'cloud') {
       parts.push(
         h(
@@ -842,24 +777,34 @@ function createSyncCard(cleanups) {
           button('Ouvrir le dossier', { icon: 'external', size: 'small', onClick: () => api.openDataFolder() }),
         ),
       );
-    } else if (sync.mode === 'gist') {
-      parts.push(
-        h(
-          'div',
-          { class: 'row row--wrap' },
-          button('Synchroniser maintenant', {
-            icon: 'refresh',
-            size: 'small',
-            disabled: sync.state === 'syncing',
-            onClick: () =>
-              guarded(async () => {
-                state.sync = await api.sync.now();
-              }),
-          }),
-        ),
-      );
     }
     body.replaceChildren(...parts);
+  }
+
+  /** Message pour les postes qui utilisaient le mode Gist, retiré en 0.7.0. */
+  function gistRetiredNotice() {
+    return h(
+      'div',
+      { class: 'callout callout--warning' },
+      uiIcon('cloud', 20),
+      h(
+        'div',
+        {},
+        h('strong', {}, 'La synchronisation par Gist chiffré n’existe plus'),
+        h(
+          'p',
+          {},
+          'Depuis la version 0.7.0, connectez ce poste à votre compte GitHub ou Google (choix « Compte GitHub ou Google ») pour retrouver vos données sur vos autres postes. Vos données sont toujours sur ce poste, et le Gist reste dans votre compte GitHub.',
+        ),
+      ),
+      button('Ne plus afficher', {
+        size: 'small',
+        onClick: async () => {
+          state.sync = await api.sync.dismissNotice();
+          render();
+        },
+      }),
+    );
   }
 
   cleanups.push(on('sync', () => render()));
@@ -883,8 +828,7 @@ function createSyncCard(cleanups) {
     ),
     h(
       'div',
-      { class: 'radio-group' },
-      modeRadio('off', 'Désactivée', 'Les données restent uniquement sur ce poste.'),
+      { class: 'radio-group radio-group--3' },
       modeRadio(
         'cloud',
         'Compte GitHub ou Google',
@@ -895,11 +839,7 @@ function createSyncCard(cleanups) {
         'Dossier synchronisé',
         'Les données sont enregistrées dans un dossier de OneDrive, Dropbox ou Google Drive, que ce service synchronise.',
       ),
-      modeRadio(
-        'gist',
-        'GitHub, chiffré',
-        'Les données sont chiffrées par mot de passe puis envoyées dans un Gist secret de votre compte GitHub.',
-      ),
+      modeRadio('off', 'Désactivée', 'Les données restent uniquement sur ce poste.'),
     ),
     body,
     statusLine,

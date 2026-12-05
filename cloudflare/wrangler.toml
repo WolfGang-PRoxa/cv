@@ -10,9 +10,9 @@ workers_dev = false
 routes = [{ pattern = "cv.romainpiau.dev", custom_domain = true }]
 
 [vars]
-# 500 Mo par compte, 60 Mo par élément (une image de 10 Mo pèse environ 13,5 Mo une fois dans le JSON d'un CV).
-DEFAULT_QUOTA = "524288000"
-MAX_SIZE = "62914560"
+# 100 Mo par compte, 20 Mo par élément (une image de 10 Mo pèse environ 13,5 Mo une fois dans le JSON d'un CV).
+DEFAULT_QUOTA = "104857600"
+MAX_SIZE = "20971520"
 
 [[r2_buckets]]
 binding = "DATA"

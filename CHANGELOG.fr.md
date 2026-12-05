@@ -10,9 +10,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et le p
 
 ### Ajouts
 
-- Synchronisation avec un compte GitHub ou Google : nouveau choix « Compte GitHub ou Google » dans Paramètres › Synchronisation entre postes. La connexion se fait dans le navigateur ; le CV de référence et les CV générés passent ensuite par le service de synchronisation de CV Studio (`cv.romainpiau.dev`), sans mot de passe à retenir. Le service ne lit que l'identité du compte et refuse un envoi qui écraserait une version arrivée entre-temps d'un autre poste. « Changer de compte » et « Se reconnecter » sont proposés dans la même carte. Les modes « Dossier synchronisé » et « GitHub, chiffré » restent disponibles.
+- Synchronisation avec un compte GitHub ou Google : nouveau choix « Compte GitHub ou Google » dans Paramètres › Synchronisation entre postes. La connexion se fait dans le navigateur ; le CV de référence et les CV générés passent ensuite par le service de synchronisation de CV Studio (`cv.romainpiau.dev`), sans mot de passe à retenir. Le service ne lit que l'identité du compte et refuse un envoi qui écraserait une version arrivée entre-temps d'un autre poste. « Changer de compte » et « Se reconnecter » sont proposés dans la même carte. Le mode « Dossier synchronisé » reste disponible.
 - Textes modifiables dans un CV généré : dans « Nouveau CV » et « Modifier le contenu », le crayon à côté d'un élément ouvre ses textes (titres, dates, descriptions…), modifiés dans ce CV seulement. Le CV de référence ne change pas, un élément modifié porte la mention « modifié », « Reprendre le texte de référence » rétablit l'original, et « Mettre à jour depuis la base » garde les textes modifiés.
-- Dossier `cloudflare/` : le Worker du service de synchronisation (comptes GitHub et Google, contenus dans R2, liste des éléments dans D1, quotas et administration), avec ses tests.
+- Dossier `cloudflare/` : le Worker du service de synchronisation (comptes GitHub et Google, contenus dans R2, liste des éléments dans D1, 100 Mo par compte, administration), avec ses tests.
+
+### Suppressions
+
+- Synchronisation « GitHub, chiffré » (Gist secret protégé par un mot de passe). Un poste qui l'utilisait passe en « Désactivée », garde toutes ses données et affiche un message, dans les paramètres et au lancement, qui l'invite à se connecter avec un compte GitHub ou Google. Le Gist n'est pas supprimé du compte GitHub.
 
 ## [0.6.1] - 2026-12-05
 
