@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
 ### Added
 
 - One sync account for GitHub and Google: in Settings › Sync between computers, “Add a Google account” (or GitHub) links the other account to the same sync account, so either one signs in to the same data on any computer. A linked account can be removed (never the last one). An account that already leads to another sync account holding data cannot be added.
