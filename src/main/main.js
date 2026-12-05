@@ -228,6 +228,9 @@ function registerIpc() {
     sync.enableCloud(String(provider || ''), { choose: Boolean(options?.choose) }),
   );
   handle('sync:cancel-sign-in', () => sync.cancelSignIn());
+  handle('sync:account', () => sync.cloudAccount());
+  handle('sync:link', (provider) => sync.linkProvider(String(provider || '')));
+  handle('sync:unlink', (id) => sync.unlinkIdentity(id));
   handle('sync:disable', () => sync.disable());
   handle('sync:now', () => sync.syncNow());
 

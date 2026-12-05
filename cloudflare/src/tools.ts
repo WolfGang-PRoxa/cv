@@ -4,10 +4,17 @@
 export type Provider = 'github' | 'google';
 export const providerValid = (p: unknown): p is Provider => p === 'github' || p === 'google';
 
-/** Identifiant d'un compte du service : fournisseur et numéro du compte chez lui (qui ne change jamais). */
+/** Identité de connexion : fournisseur et numéro du compte chez lui (qui ne change jamais), « github:123 ». */
 export const accountId = (provider: Provider, id: string | number) => `${provider}:${id}`;
-export const accountIdValid = (id: unknown): id is string =>
+export const identityIdValid = (id: unknown): id is string =>
   typeof id === 'string' && /^(github:\d{1,20}|google:[\w.-]{1,255})$/.test(id);
+
+/**
+ * Identifiant d'un compte du service : aléatoire (16 caractères) depuis qu'un compte peut avoir plusieurs identités,
+ * ou celui de sa première identité pour les comptes créés avant.
+ */
+export const accountIdValid = (id: unknown): id is string =>
+  identityIdValid(id) || (typeof id === 'string' && /^[A-Za-z0-9_-]{16}$/.test(id));
 
 /** Clé d'un élément synchronisé : « base » (CV de référence) ou « cv:<id> » (CV généré), comme dans l'application. */
 export const itemKeyValid = (key: unknown): key is string =>
@@ -64,6 +71,7 @@ export interface State {
   nonce: string; // secret de la demande, connu seulement de ce serveur local
   device: string; // nom du poste
   expire: number; // ms depuis 1970
+  link?: string; // « Lier un compte… » : compte du poste déjà connecté auquel rattacher l'identité
 }
 
 export async function signState(state: State, secret: string): Promise<string> {

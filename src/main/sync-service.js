@@ -65,7 +65,11 @@ export function createClient({ base = DEFAULT_SERVICE, token = '', userAgent = '
   return {
     health: () => call('GET', '/v1/health'),
     exchange: (code, nonce) => call('POST', '/v1/auth/exchange', { json: { code, nonce } }),
+    /** Compte : { account, identities: [{ id, provider, name }], quota, used, devices }. */
     account: () => call('GET', '/v1/account'),
+    /** Page de connexion qui ajoute une autre identité (GitHub ou Google) au compte : { url }. */
+    linkStart: (request) => call('POST', '/v1/auth/link', { json: request }),
+    unlink: (id) => call('DELETE', `/v1/identities/${encodeURIComponent(id)}`),
     logout: () => call('POST', '/v1/auth/logout'),
     removeDevice: (id) => call('DELETE', `/v1/devices/${encodeURIComponent(id)}`),
     /** Éléments du compte : { version, items: [{ key, hash, size, version, modified }] }. */
@@ -100,9 +104,20 @@ p{margin:0;line-height:1.5}</style><main><h1>${title}</h1><p>${escape(text)}</p>
 
 /**
  * Connexion avec GitHub ou Google. `openUrl(url)` ouvre la page de connexion dans le navigateur.
- * Renvoie { token, account: { id, provider, name }, device: { id, name } }. `signal` permet d'abandonner.
+ * Renvoie { token, account: { id, identity, provider, name }, device: { id, name } }. `signal` permet d'abandonner.
+ * Avec `token` (clé d'un poste déjà connecté), le compte GitHub ou Google choisi est ajouté au compte de ce poste :
+ * renvoie alors { linked: true, account, identities }.
  */
-export function signIn({ base = DEFAULT_SERVICE, provider, device, choose = false, openUrl, signal, fetchImpl }) {
+export function signIn({
+  base = DEFAULT_SERVICE,
+  provider,
+  device,
+  choose = false,
+  token = '',
+  openUrl,
+  signal,
+  fetchImpl,
+}) {
   if (!PROVIDERS[provider]) return Promise.reject(new ServiceError('fournisseur de connexion inconnu.'));
   const nonce = crypto.randomBytes(24).toString('base64url');
   return new Promise((resolve, reject) => {
@@ -123,14 +138,17 @@ export function signIn({ base = DEFAULT_SERVICE, provider, device, choose = fals
         res.end(resultPage(false, 'Cette connexion ne vient pas de CV Studio, ou elle a expiré : relancez-la.'));
         return;
       }
-      createClient({ base, fetchImpl })
+      createClient({ base, token, fetchImpl })
         .exchange(code, nonce)
         .then((result) => {
+          const who = `${PROVIDERS[provider]} ${result.account?.name || ''}`.trim();
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end(
             resultPage(
               true,
-              `Ce poste est connecté avec le compte ${PROVIDERS[provider]} ${result.account?.name || ''}. Vous pouvez fermer cet onglet et revenir dans CV Studio.`,
+              result.linked
+                ? `Le compte ${who} permet maintenant lui aussi de se connecter à votre compte CV Studio. Vous pouvez fermer cet onglet et revenir dans CV Studio.`
+                : `Ce poste est connecté avec le compte ${who}. Vous pouvez fermer cet onglet et revenir dans CV Studio.`,
             ),
           );
           finish(null, result);
@@ -166,10 +184,22 @@ export function signIn({ base = DEFAULT_SERVICE, provider, device, choose = fals
 
     server.on('error', (error) => finish(new ServiceError(`connexion impossible : ${error.message}`)));
     server.listen(0, '127.0.0.1', async () => {
-      const query = new URLSearchParams({ provider, port: String(server.address().port), nonce, device });
-      if (choose) query.set('choose', '1');
+      const port = server.address().port;
+      let url;
+      if (token) {
+        try {
+          ({ url } = await createClient({ base, token, fetchImpl }).linkStart({ provider, port, nonce, device }));
+        } catch (error) {
+          finish(error);
+          return;
+        }
+      } else {
+        const query = new URLSearchParams({ provider, port: String(port), nonce, device });
+        if (choose) query.set('choose', '1');
+        url = `${base}/v1/auth/login?${query}`;
+      }
       try {
-        await openUrl(`${base}/v1/auth/login?${query}`);
+        await openUrl(url);
       } catch (error) {
         finish(new ServiceError(`impossible d'ouvrir le navigateur : ${error.message}`));
       }

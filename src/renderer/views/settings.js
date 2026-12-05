@@ -550,6 +550,9 @@ function createSyncCard(cleanups) {
   let busy = false;
   let signingIn = null; // fournisseur dont la page de connexion est ouverte dans le navigateur
   let providers; // fournisseurs proposés par le service : undefined (pas encore lus), null (injoignable)
+  let account; // compte du service (identités) : undefined (pas encore lu), null (illisible)
+  let loadingAccount = false;
+  let linking = null; // fournisseur en cours d'ajout au compte (page ouverte dans le navigateur)
 
   const radios = {};
   const modeRadio = (value, label, description) => {
@@ -621,6 +624,7 @@ function createSyncCard(cleanups) {
     }
     await guarded(async () => {
       state.sync = await api.sync.disable();
+      account = undefined;
       toast('Synchronisation désactivée');
     });
   }
@@ -648,10 +652,115 @@ function createSyncCard(cleanups) {
       }
       pendingMode = null;
       chooseAccount = false;
+      account = undefined;
       if (state.sync.state === 'error')
         toast(`Synchronisation : ${state.sync.error}`, { type: 'error', duration: 7000 });
       else toast(`Ce poste est connecté avec le compte ${PROVIDER_NAMES[provider]} ${state.sync.login || ''}`.trim());
     });
+  }
+
+  async function loadAccount() {
+    if (loadingAccount) return;
+    loadingAccount = true;
+    account = await api.sync.account().catch(() => null);
+    loadingAccount = false;
+    render();
+  }
+
+  async function link(provider) {
+    await guarded(async () => {
+      linking = provider;
+      render();
+      try {
+        account = await api.sync.link(provider);
+      } catch (error) {
+        if (/connexion annulée/.test(errorMessage(error))) return;
+        throw error;
+      } finally {
+        linking = null;
+      }
+      toast(`Compte ${PROVIDER_NAMES[provider]} ajouté : il permet maintenant de se connecter à ce compte`);
+    });
+  }
+
+  async function unlink(identity) {
+    const ok = await confirmDialog({
+      title: `Retirer le compte ${PROVIDER_NAMES[identity.provider] || ''} ?`.replace(/\s+\?/, ' ?'),
+      message: `${identity.name} ne permettra plus de se connecter à ce compte de synchronisation. Les postes déjà connectés restent connectés, et les données ne changent pas.`,
+      confirmLabel: 'Retirer',
+      danger: true,
+    });
+    if (!ok) return;
+    await guarded(async () => {
+      account = await api.sync.unlink(identity.id);
+      toast(`Compte ${PROVIDER_NAMES[identity.provider] || ''} retiré`.replace(/\s+/g, ' '));
+    });
+  }
+
+  /** Comptes GitHub et Google qui mènent au compte de synchronisation, et ajout d'un autre. */
+  function identitiesBlock(sync) {
+    if (account === undefined) loadAccount();
+    if (providers === undefined) loadProviders();
+    if (!account) return null;
+    const identities = account.identities || [];
+    const missing = (providers || []).filter((provider) => !identities.some((i) => i.provider === provider));
+    const rows = identities.map((identity) => {
+      const here = identity.provider === sync.provider && identity.name === sync.login;
+      return h(
+        'div',
+        { class: 'identity-row' },
+        uiIcon('user', 16),
+        h(
+          'span',
+          { class: 'identity-name' },
+          h('strong', {}, PROVIDER_NAMES[identity.provider] || identity.provider),
+          ` ${identity.name}`,
+          here ? h('span', { class: 'muted' }, ' · utilisé par ce poste') : null,
+        ),
+        identities.length > 1
+          ? button('Retirer', { icon: 'trash', size: 'small', onClick: () => unlink(identity) })
+          : null,
+      );
+    });
+    const parts = [
+      h('strong', {}, 'Connexion à ce compte'),
+      h(
+        'p',
+        { class: 'field-hint' },
+        identities.length > 1
+          ? 'Chacun de ces comptes donne accès aux mêmes données, sur n’importe quel poste.'
+          : 'Ajoutez un autre compte pour pouvoir vous connecter avec lui aussi : il mènera aux mêmes données.',
+      ),
+      ...rows,
+    ];
+    if (linking)
+      parts.push(
+        h(
+          'p',
+          { class: 'field-hint' },
+          `Page de connexion ${PROVIDER_NAMES[linking]} ouverte dans le navigateur : choisissez le compte à ajouter, puis revenez ici.`,
+        ),
+        h(
+          'div',
+          { class: 'row row--wrap' },
+          button('Annuler', { size: 'small', onClick: () => api.sync.cancelSignIn() }),
+        ),
+      );
+    else if (missing.length)
+      parts.push(
+        h(
+          'div',
+          { class: 'row row--wrap' },
+          ...missing.map((provider) =>
+            button(`Ajouter un compte ${PROVIDER_NAMES[provider]}`, {
+              icon: 'plus',
+              size: 'small',
+              onClick: () => link(provider),
+            }),
+          ),
+        ),
+      );
+    return h('div', { class: 'sync-form' }, ...parts);
   }
 
   function cloudForm() {
@@ -768,6 +877,7 @@ function createSyncCard(cleanups) {
           button('Changer de compte…', { icon: 'user', size: 'small', onClick: () => choose('cloud-change') }),
         ),
       );
+      if (sync.errorCode !== 'signin') parts.push(identitiesBlock(sync));
     } else if (sync.mode === 'folder') {
       parts.push(
         h(
@@ -778,7 +888,7 @@ function createSyncCard(cleanups) {
         ),
       );
     }
-    body.replaceChildren(...parts);
+    body.replaceChildren(...parts.filter(Boolean));
   }
 
   /** Message pour les postes qui utilisaient le mode Gist, retiré en 0.7.0. */

@@ -5,6 +5,7 @@ import {
   base64url,
   deviceName,
   googleIdentity,
+  identityIdValid,
   itemKeyValid,
   readState,
   signState,
@@ -16,9 +17,13 @@ test('clés des éléments acceptées et refusées', () => {
     assert.equal(itemKeyValid(k), false, String(k));
 });
 
-test('identifiants de compte', () => {
-  for (const id of ['github:194086681', 'google:110248495921238986420']) assert.equal(accountIdValid(id), true, id);
-  for (const id of ['github:abc', 'gitlab:1', 'google:', 'google:a/b', 42]) assert.equal(accountIdValid(id), false);
+test('identifiants de compte et d’identité', () => {
+  for (const id of ['github:194086681', 'google:110248495921238986420', 'Ab3_-xYz09QwErTy'])
+    assert.equal(accountIdValid(id), true, id);
+  for (const id of ['github:abc', 'gitlab:1', 'google:', 'google:a/b', 'court', 'Ab3_-xYz09QwErTy!', 42])
+    assert.equal(accountIdValid(id), false, String(id));
+  assert.equal(identityIdValid('github:1'), true);
+  assert.equal(identityIdValid('Ab3_-xYz09QwErTy'), false);
 });
 
 test('état de connexion signé : relu tel quel, refusé si modifié, expiré ou incomplet', async () => {

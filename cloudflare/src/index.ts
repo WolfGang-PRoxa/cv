@@ -6,8 +6,13 @@
 //   GET  /v1/auth/callback/github  retour de GitHub ┐ vérifient le compte, puis renvoient vers le petit serveur local
 //   GET  /v1/auth/callback/google  retour de Google ┘ de CV Studio (http://127.0.0.1:<port>/cv-studio/retour?code=&nonce=)
 //   POST /v1/auth/exchange         { code, nonce } → { token, account, device } (code à usage unique, 5 minutes)
+//                                  liaison : → { linked, account, identities } (Bearer du poste qui a lancé la liaison)
+// Un compte peut avoir plusieurs identités (un compte GitHub, un compte Google) : chacune y mène.
 // CV Studio (Authorization: Bearer <clé du poste>) :
-//   GET    /v1/account             compte, espace utilisé, postes connectés
+//   GET    /v1/account             compte, identités, espace utilisé, postes connectés
+//   POST   /v1/auth/link           { provider, port, nonce } → { url } : page de connexion qui rattache une autre
+//                                  identité au compte (même retour que la connexion, puis échange du code)
+//   DELETE /v1/identities/:id      retire une identité du compte (jamais la dernière)
 //   POST   /v1/auth/logout         déconnecte ce poste
 //   DELETE /v1/devices/:id         déconnecte un autre poste du compte
 //   GET    /v1/items               éléments du compte (clé, empreinte SHA-256, taille, version)
@@ -21,7 +26,7 @@
 // GET /v1/health                   état du service et fournisseurs de connexion disponibles
 // GET /privacy                     règles de confidentialité (lien de l'écran de consentement Google)
 //
-// Le service ne garde que l'identifiant et le nom du compte (login GitHub ou adresse Google), le nom donné à chaque
+// Le service ne garde que l'identifiant et le nom des identités (login GitHub ou adresse Google), le nom donné à chaque
 // poste et les données synchronisées. L'accès obtenu pendant la connexion sert une seule fois, à lire l'identité du
 // compte, puis il est révoqué.
 
@@ -33,6 +38,7 @@ import {
   equal,
   googleIdentity,
   hashValid,
+  identityIdValid,
   itemKeyValid,
   nonceValid,
   portValid,
@@ -62,7 +68,7 @@ export interface Env {
 }
 
 const SERVICE = 'cv-sync';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const RETENTION_DAYS = 30;
@@ -143,7 +149,18 @@ async function startSignIn(url: URL, env: Env): Promise<Response> {
       (await readState(state, env.STATE_SECRET)) as State,
     );
   }
-  const choose = url.searchParams.get('choose') === '1';
+  return Response.redirect(providerUrl(url, env, provider, state, url.searchParams.get('choose') === '1'), 302);
+}
+
+/** Page d'autorisation du fournisseur, qui revient sur /v1/auth/callback/<fournisseur> avec l'état signé. */
+function providerUrl(url: URL, env: Env, provider: Provider, state: string, choose: boolean): string {
+  if (env.TEST === '1' && !configured(env).includes(provider)) {
+    // Essai sans fournisseur (liaison) : retour direct, avec un code qui désigne une identité d'essai.
+    const callback = new URL(callbackUrl(url, provider));
+    callback.searchParams.set('state', state);
+    callback.searchParams.set('code', `test-${Number(url.searchParams.get('test')) || 2}`);
+    return callback.toString();
+  }
   let target: URL;
   if (provider === 'github') {
     target = new URL('https://github.com/login/oauth/authorize');
@@ -160,7 +177,33 @@ async function startSignIn(url: URL, env: Env): Promise<Response> {
   }
   target.searchParams.set('redirect_uri', callbackUrl(url, provider));
   target.searchParams.set('state', state);
-  return Response.redirect(target.toString(), 302);
+  return target.toString();
+}
+
+/** « Lier un compte… » : comme la connexion, mais l'identité obtenue sera rattachée au compte de ce poste. */
+async function startLink(req: Request, url: URL, env: Env, s: Session): Promise<Response> {
+  const body = (await req.json().catch(() => null)) as {
+    provider?: unknown;
+    port?: unknown;
+    nonce?: unknown;
+    device?: unknown;
+  } | null;
+  if (!body || !providerValid(body.provider) || !portValid(body.port) || !nonceValid(body.nonce))
+    return failure(400, 'Demande invalide.');
+  if (!providers(env).includes(body.provider) || !env.STATE_SECRET)
+    return failure(503, `La connexion avec ${PROVIDER_NAMES[body.provider]} n'est pas disponible.`);
+  const state = await signState(
+    {
+      provider: body.provider,
+      port: body.port,
+      nonce: body.nonce,
+      device: deviceName(body.device),
+      expire: Date.now() + 10 * MINUTE,
+      link: s.account,
+    },
+    env.STATE_SECRET,
+  );
+  return json({ url: providerUrl(url, env, body.provider, state, true) });
 }
 
 interface Identity {
@@ -236,28 +279,52 @@ async function googleIdentityFromCode(code: string, url: URL, env: Env, ctx: Exe
   return { id: accountId('google', identity.id), name: identity.name };
 }
 
-/** Crée (ou met à jour) le compte et un poste ; renvoie la clé du poste, ou la raison du blocage. */
+/** Compte auquel mène une identité ; le crée (identifiant aléatoire) à la première connexion. */
+async function accountOf(env: Env, identity: Identity): Promise<string> {
+  const when = now();
+  const known = await env.DB.prepare('SELECT account FROM identities WHERE id = ?')
+    .bind(identity.id)
+    .first<{ account: string }>();
+  if (known) {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE identities SET name = ?, seen = ? WHERE id = ?').bind(identity.name, when, identity.id),
+      env.DB.prepare('UPDATE accounts SET seen = ? WHERE id = ?').bind(when, known.account),
+    ]);
+    return known.account;
+  }
+  const account = random(12);
+  // Si la même identité se connecte au même moment ailleurs, la seconde insertion échoue et ce compte n'est pas créé.
+  const [identityInsert] = await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO identities (id, account, name, created, seen) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT (id) DO NOTHING',
+    ).bind(identity.id, account, identity.name, when),
+    env.DB.prepare('INSERT INTO accounts (id, name, created, seen) SELECT ?1, ?2, ?3, ?3 WHERE changes() = 1').bind(
+      account,
+      identity.name,
+      when,
+    ),
+  ]);
+  if (identityInsert.meta.changes === 1) return account;
+  return accountOf(env, identity);
+}
+
+/** Ouvre une session (nouveau poste) sur le compte de l'identité ; renvoie la clé du poste, ou la raison du blocage. */
 async function openSession(
   env: Env,
   identity: Identity,
   device: string,
-): Promise<{ token: string; device: string } | { blocked: string }> {
-  const when = now();
-  await env.DB.prepare(
-    'INSERT INTO accounts (id, name, created, seen) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (id) DO UPDATE SET name = excluded.name, seen = excluded.seen',
-  )
-    .bind(identity.id, identity.name, when)
-    .run();
-  const row = await env.DB.prepare('SELECT blocked FROM accounts WHERE id = ?').bind(identity.id).first<{
+): Promise<{ token: string; device: string; account: string } | { blocked: string }> {
+  const account = await accountOf(env, identity);
+  const row = await env.DB.prepare('SELECT blocked FROM accounts WHERE id = ?').bind(account).first<{
     blocked: string | null;
   }>();
   if (row?.blocked) return { blocked: row.blocked };
   const token = random(32);
   const id = random(9);
   await env.DB.prepare('INSERT INTO devices (id, account, name, token, created, seen) VALUES (?1, ?2, ?3, ?4, ?5, ?5)')
-    .bind(id, identity.id, device, await sha256(token), when)
+    .bind(id, account, device, await sha256(token), now())
     .run();
-  return { token, device: id };
+  return { token, device: id, account };
 }
 
 async function signInCallback(provider: Provider, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -273,6 +340,12 @@ async function signInCallback(provider: Provider, url: URL, env: Env, ctx: Execu
       `L'autorisation a été refusée sur ${PROVIDER_NAMES[provider]}. Vous pouvez relancer la connexion depuis CV Studio.`,
     );
   const code = url.searchParams.get('code');
+  const test = env.TEST === '1' && !configured(env).includes(provider) && code?.match(/^test-(\d{1,6})$/);
+  if (test) {
+    const n = Number(test[1]);
+    const id = provider === 'github' ? accountId('github', n) : accountId('google', `essai-${n}`);
+    return finishSignIn(env, { id, name: `essai-${n}` }, state);
+  }
   if (!code || !configured(env).includes(provider))
     return page('Connexion impossible', `${PROVIDER_NAMES[provider]} n'a pas renvoyé de code d'autorisation.`);
   let identity: Identity;
@@ -289,20 +362,29 @@ async function signInCallback(provider: Provider, url: URL, env: Env, ctx: Execu
 
 /** Ouvre la session du poste et renvoie vers CV Studio avec un code à usage unique (5 minutes). */
 async function finishSignIn(env: Env, identity: Identity, state: State): Promise<Response> {
-  const session = await openSession(env, identity, state.device);
-  if ('blocked' in session)
-    return page('Compte bloqué', `Ce compte ne peut pas utiliser la synchronisation : ${session.blocked}`, 403);
+  // Liaison : rien n'est rattaché ici, mais seulement à l'échange du code par le poste qui l'a demandée (le code ne
+  // revient qu'au petit serveur local de ce poste, qui seul connaît le nonce).
+  let session: { token: string; device: string; account: string };
+  if (state.link) session = { token: '', device: '', account: state.link };
+  else {
+    const opened = await openSession(env, identity, state.device);
+    if ('blocked' in opened)
+      return page('Compte bloqué', `Ce compte ne peut pas utiliser la synchronisation : ${opened.blocked}`, 403);
+    session = opened;
+  }
   const exchange = random(24);
   await env.DB.prepare(
-    'INSERT INTO sign_ins (code, nonce, token, account, device, expire) VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
+    'INSERT INTO sign_ins (code, nonce, token, account, device, expire, identity, identity_name) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)',
   )
     .bind(
       await sha256(exchange),
       state.nonce,
       session.token,
-      identity.id,
+      session.account,
       session.device,
       new Date(Date.now() + 5 * MINUTE).toISOString(),
+      identity.id,
+      identity.name,
     )
     .run();
   const local = new URL(`http://127.0.0.1:${state.port}${LOCAL_PATH}`);
@@ -311,14 +393,84 @@ async function finishSignIn(env: Env, identity: Identity, state: State): Promise
   return Response.redirect(local.toString(), 302);
 }
 
-const publicAccount = (id: string, name: string) => ({ id, provider: id.split(':')[0], name });
+const providerOf = (identity: string) => identity.split(':')[0] as Provider;
+
+/** Compte tel que CV Studio le connaît : son identifiant, et l'identité (fournisseur, nom) qui a servi à se connecter. */
+const publicAccount = (id: string, identity: string, name: string) => ({
+  id,
+  identity,
+  provider: providerOf(identity),
+  name,
+});
+
+async function identitiesOf(env: Env, account: string) {
+  const rows = await env.DB.prepare(
+    'SELECT id, name, created, seen FROM identities WHERE account = ? ORDER BY created, id',
+  )
+    .bind(account)
+    .all<{ id: string; name: string; created: string; seen: string }>();
+  return rows.results.map((r) => ({ ...r, provider: providerOf(r.id) }));
+}
+
+const itemCount = async (env: Env, account: string) =>
+  (await env.DB.prepare('SELECT COUNT(*) AS n FROM items WHERE account = ?').bind(account).first<{ n: number }>())?.n ??
+  0;
+
+/**
+ * Rattache une identité au compte. Si elle mène déjà à un autre compte, celui-ci est fondu dans le compte s'il ne
+ * contient aucune donnée (ses identités et ses postes passent au compte) ; sinon, la liaison est refusée.
+ */
+async function attachIdentity(env: Env, account: string, identity: Identity): Promise<Response | null> {
+  const when = now();
+  const name = PROVIDER_NAMES[providerOf(identity.id)];
+  const known = await env.DB.prepare(
+    'SELECT i.account, a.blocked FROM identities i LEFT JOIN accounts a ON a.id = i.account WHERE i.id = ?',
+  )
+    .bind(identity.id)
+    .first<{ account: string; blocked: string | null }>();
+  if (!known) {
+    await env.DB.prepare(
+      'INSERT INTO identities (id, account, name, created, seen) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT (id) DO NOTHING',
+    )
+      .bind(identity.id, account, identity.name, when)
+      .run();
+    const owner = await env.DB.prepare('SELECT account FROM identities WHERE id = ?')
+      .bind(identity.id)
+      .first<{ account: string }>();
+    return owner?.account === account ? null : attachIdentity(env, account, identity);
+  }
+  if (known.account === account) {
+    await env.DB.prepare('UPDATE identities SET name = ?, seen = ? WHERE id = ?')
+      .bind(identity.name, when, identity.id)
+      .run();
+    return null;
+  }
+  if (known.blocked)
+    return failure(403, `Ce compte ${name} est relié à un compte bloqué : il ne peut pas être ajouté.`, {
+      code: 'blocked',
+    });
+  if ((await itemCount(env, known.account)) > 0)
+    return failure(
+      409,
+      `Ce compte ${name} (${identity.name}) mène déjà à un autre compte CV Studio qui contient des données : il ne peut pas être ajouté à celui-ci.`,
+      { code: 'identity-used' },
+    );
+  // L'autre compte est vide : il disparaît, ses identités et ses postes rejoignent ce compte.
+  await env.DB.batch([
+    env.DB.prepare('UPDATE identities SET account = ?1 WHERE account = ?2').bind(account, known.account),
+    env.DB.prepare('UPDATE identities SET name = ?, seen = ? WHERE id = ?').bind(identity.name, when, identity.id),
+    env.DB.prepare('UPDATE devices SET account = ?1 WHERE account = ?2').bind(account, known.account),
+    env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(known.account),
+  ]);
+  return null;
+}
 
 async function exchangeCode(req: Request, env: Env): Promise<Response> {
   const body = (await req.json().catch(() => null)) as { code?: unknown; nonce?: unknown } | null;
   if (!body || typeof body.code !== 'string' || !nonceValid(body.nonce)) return failure(400, 'Demande invalide.');
   const key = await sha256(body.code);
   const row = await env.DB.prepare(
-    'SELECT s.nonce, s.token, s.device, s.expire, d.name AS device_name, a.id AS account, a.name FROM sign_ins s JOIN devices d ON d.id = s.device JOIN accounts a ON a.id = s.account WHERE s.code = ?',
+    'SELECT s.nonce, s.token, s.device, s.expire, s.identity, s.identity_name, d.name AS device_name, s.account, a.name AS account_name FROM sign_ins s LEFT JOIN devices d ON d.id = s.device LEFT JOIN accounts a ON a.id = s.account WHERE s.code = ?',
   )
     .bind(key)
     .first<{
@@ -326,18 +478,47 @@ async function exchangeCode(req: Request, env: Env): Promise<Response> {
       token: string;
       device: string;
       expire: string;
-      device_name: string;
+      identity: string | null;
+      identity_name: string | null;
+      device_name: string | null;
       account: string;
-      name: string;
+      account_name: string | null;
     }>();
   await env.DB.prepare('DELETE FROM sign_ins WHERE code = ?').bind(key).run();
   if (!row || !equal(row.nonce, body.nonce) || row.expire < now())
     return failure(400, 'Code de connexion inconnu ou expiré : relancez la connexion.');
+  // Connexion commencée avant la table des identités : le compte porte l'identifiant de son identité.
+  const identity = { id: row.identity || row.account, name: row.identity_name || row.account_name || '' };
+  if (!row.token) {
+    // Liaison : seul le poste connecté au compte qui l'a demandée peut la terminer.
+    const s = await session(req, env);
+    if (s instanceof Response) return s;
+    if (s.account !== row.account) return failure(400, 'Code de connexion inconnu ou expiré : relancez la connexion.');
+    const refused = await attachIdentity(env, s.account, identity);
+    if (refused) return refused;
+    return json({
+      linked: true,
+      account: publicAccount(s.account, identity.id, identity.name),
+      identities: await identitiesOf(env, s.account),
+    });
+  }
   return json({
     token: row.token,
-    account: publicAccount(row.account, row.name),
+    account: publicAccount(row.account, identity.id, identity.name),
     device: { id: row.device, name: row.device_name },
   });
+}
+
+/** Retire une identité du compte ; la dernière reste (le compte ne serait plus joignable). */
+async function detachIdentity(id: string, env: Env, s: Session): Promise<Response> {
+  const list = await identitiesOf(env, s.account);
+  if (!list.some((i) => i.id === id)) return failure(404, 'Identité inconnue pour ce compte.');
+  if (list.length < 2)
+    return failure(409, 'C’est la seule façon de se connecter à ce compte : elle ne peut pas être retirée.', {
+      code: 'last-identity',
+    });
+  await env.DB.prepare('DELETE FROM identities WHERE id = ? AND account = ?').bind(id, s.account).run();
+  return accountInfo(env, s);
 }
 
 // ----- Poste connecté -----
@@ -389,7 +570,8 @@ async function accountInfo(env: Env, s: Session): Promise<Response> {
     .bind(s.account)
     .all<{ id: string; name: string; created: string; seen: string }>();
   return json({
-    account: publicAccount(s.account, s.name),
+    account: { id: s.account, name: s.name },
+    identities: await identitiesOf(env, s.account),
     device: s.device,
     quota: s.quota,
     used: await used(env, s.account),
@@ -534,7 +716,8 @@ async function admin(req: Request, path: string, env: Env): Promise<Response> {
     const rows = await env.DB.prepare(
       `SELECT a.id, a.name, a.created, a.seen, a.quota, a.blocked,
          (SELECT COALESCE(SUM(size), 0) FROM items i WHERE i.account = a.id) AS used,
-         (SELECT COUNT(*) FROM devices d WHERE d.account = a.id) AS devices
+         (SELECT COUNT(*) FROM devices d WHERE d.account = a.id) AS devices,
+         (SELECT GROUP_CONCAT(i.id || ' ' || i.name, ', ') FROM identities i WHERE i.account = a.id) AS identities
        FROM accounts a ORDER BY a.seen DESC`,
     ).all();
     return json({ defaultQuota: Number(env.DEFAULT_QUOTA), accounts: rows.results });
@@ -569,7 +752,11 @@ async function testSignIn(url: URL, env: Env): Promise<Response> {
   const identity = { id: accountId('github', n), name: url.searchParams.get('name') || `essai-${n}` };
   const r = await openSession(env, identity, deviceName(url.searchParams.get('device')));
   if ('blocked' in r) return failure(403, r.blocked);
-  return json({ token: r.token, account: publicAccount(identity.id, identity.name), device: { id: r.device } });
+  return json({
+    token: r.token,
+    account: publicAccount(r.account, identity.id, identity.name),
+    device: { id: r.device },
+  });
 }
 
 // ----- Aiguillage -----
@@ -593,6 +780,13 @@ export default {
       const s = await session(req, env);
       if (s instanceof Response) return s;
       if (path === '/v1/account' && req.method === 'GET') return accountInfo(env, s);
+      if (path === '/v1/auth/link' && req.method === 'POST') return startLink(req, url, env, s);
+      const identity = path.match(/^\/v1\/identities\/([^/]+)$/);
+      if (identity && req.method === 'DELETE') {
+        const id = decodeURIComponent(identity[1]);
+        if (!identityIdValid(id)) return failure(400, 'Identité invalide.');
+        return detachIdentity(id, env, s);
+      }
       if (path === '/v1/auth/logout' && req.method === 'POST') {
         await env.DB.prepare('DELETE FROM devices WHERE id = ?').bind(s.device).run();
         return json({ ok: true });

@@ -8,6 +8,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et le p
 
 ## [Unreleased]
 
+### Ajouts
+
+- Un seul compte de synchronisation pour GitHub et Google : dans Paramètres › Synchronisation entre postes, « Ajouter un compte Google » (ou GitHub) relie l'autre compte au même compte de synchronisation, et chacun des deux connecte alors aux mêmes données sur n'importe quel poste. Un compte relié peut être retiré (jamais le dernier). Un compte qui mène déjà à un autre compte de synchronisation contenant des données ne peut pas être ajouté.
+
 ## [0.7.0] - 2026-12-05
 
 ### Ajouts

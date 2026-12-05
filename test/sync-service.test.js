@@ -117,6 +117,57 @@ describe('connexion par le navigateur', () => {
     assert.match(page, /Connexion réussie/);
   });
 
+  it('ajoute un compte au compte du poste connecté (liaison)', async () => {
+    const seen = [];
+    const fetchImpl = fakeFetch({
+      'POST /v1/auth/link': (init) => {
+        seen.push(['link', init.headers.Authorization, JSON.parse(init.body)]);
+        const { port, nonce } = JSON.parse(init.body);
+        return { body: { url: `https://accounts.test/auth?port=${port}&nonce=${nonce}` } };
+      },
+      'POST /v1/auth/exchange': (init) => {
+        seen.push(['exchange', init.headers.Authorization]);
+        return {
+          body: {
+            linked: true,
+            account: { id: 'abc', provider: 'google', name: 'personne@example.com' },
+            identities: [{ id: 'github:1' }, { id: 'google:42' }],
+          },
+        };
+      },
+    });
+    let page;
+    const result = await signIn({
+      base: 'https://service.test',
+      provider: 'google',
+      device: 'PC',
+      token: 'cle-du-poste',
+      fetchImpl,
+      openUrl: async (url) => {
+        const auth = new URL(url);
+        assert.equal(auth.host, 'accounts.test');
+        const back = new URL(`http://127.0.0.1:${auth.searchParams.get('port')}/cv-studio/retour`);
+        back.searchParams.set('code', 'code-unique');
+        back.searchParams.set('nonce', auth.searchParams.get('nonce'));
+        setTimeout(async () => {
+          page = await (await fetch(back)).text();
+        });
+      },
+    });
+    assert.equal(result.linked, true);
+    assert.equal(result.identities.length, 2);
+    assert.deepEqual(
+      seen.map((s) => s.slice(0, 2)),
+      [
+        ['link', 'Bearer cle-du-poste'],
+        ['exchange', 'Bearer cle-du-poste'],
+      ],
+    );
+    assert.equal(seen[0][2].provider, 'google');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.match(page, /permet maintenant lui aussi/);
+  });
+
   it('peut être annulée', async () => {
     const controller = new AbortController();
     const pending = signIn({

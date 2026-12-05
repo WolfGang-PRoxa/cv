@@ -274,6 +274,49 @@ export async function enableCloud(provider, { choose = false } = {}) {
   return status;
 }
 
+/** Client du service avec la clé de ce poste (erreur si le poste n'est pas connecté). */
+async function connectedClient() {
+  const { sync } = await storage.readSettings();
+  if (sync.mode !== 'cloud' || !sync.token) throw new Error('ce poste n’est pas connecté au service.');
+  return serviceClient((await reveal(sync.token)).toString('utf8'));
+}
+
+/** Compte du service : identités (GitHub, Google) qui y mènent, espace utilisé, postes connectés. */
+export async function cloudAccount() {
+  return (await connectedClient()).account();
+}
+
+/**
+ * Ajoute un compte GitHub ou Google au compte de ce poste (connexion dans le navigateur) : il permettra
+ * ensuite de se connecter au même compte. Renvoie le compte à jour.
+ */
+export async function linkProvider(provider) {
+  if (!PROVIDERS[provider]) throw new Error('fournisseur de connexion inconnu.');
+  const client = await connectedClient();
+  const { sync } = await storage.readSettings();
+  pendingSignIn?.abort();
+  const controller = new AbortController();
+  pendingSignIn = controller;
+  try {
+    await signIn({
+      base: SERVICE,
+      provider,
+      device: os.hostname(),
+      token: (await reveal(sync.token)).toString('utf8'),
+      openUrl: (url) => shell.openExternal(url),
+      signal: controller.signal,
+    });
+  } finally {
+    if (pendingSignIn === controller) pendingSignIn = null;
+  }
+  return client.account();
+}
+
+/** Retire une identité du compte (le service garde toujours la dernière). Renvoie le compte à jour. */
+export async function unlinkIdentity(id) {
+  return (await connectedClient()).unlink(String(id));
+}
+
 /** Abandonne la connexion en cours dans le navigateur. */
 export function cancelSignIn() {
   pendingSignIn?.abort();

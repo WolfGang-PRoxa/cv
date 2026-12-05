@@ -48,6 +48,9 @@ contextBridge.exposeInMainWorld('studio', {
     providers: () => invoke('sync:providers'),
     enableCloud: (provider, options) => invoke('sync:enable-cloud', provider, options),
     cancelSignIn: () => invoke('sync:cancel-sign-in'),
+    account: () => invoke('sync:account'),
+    link: (provider) => invoke('sync:link', provider),
+    unlink: (id) => invoke('sync:unlink', id),
     disable: () => invoke('sync:disable'),
     now: () => invoke('sync:now'),
     onStatus: (callback) => {
