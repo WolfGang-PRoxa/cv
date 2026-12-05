@@ -666,7 +666,7 @@ export function normalizeCv(cv) {
 
 /**
  * Construit l'arbre des éléments identifiés du CV.
- * Chaque nœud : { id, label, kind, path, children }.
+ * Chaque nœud : { id, label, kind, path, fields, children } ; `fields` : champs du schéma de l'objet.
  * `path` désigne l'objet dans le CV (suite de clés), ce qui permet de l'éditer.
  */
 export function buildTree(cv) {
@@ -684,6 +684,7 @@ export function buildTree(cv) {
             label: field.describe ? field.describe(item) : field.itemLabel,
             kind: field.itemLabel,
             path: [...path, field.key, index],
+            fields: field.compact ? [{ key: 'text', label: field.itemLabel, type: 'text' }] : field.fields || [],
             children: listChildren(field.fields, item, [...path, field.key, index]),
           });
         });
@@ -697,6 +698,7 @@ export function buildTree(cv) {
             label: def.describe(component) || def.label,
             kind: def.label,
             path: componentPath,
+            fields: def.fields || [],
             children: listChildren(def.fields, component, componentPath),
           });
         });
@@ -710,6 +712,7 @@ export function buildTree(cv) {
             label: value.title || field.label,
             kind: field.label,
             path: groupPath,
+            fields: field.fields || [],
             children: groupChildren,
           });
         } else {
@@ -726,6 +729,7 @@ export function buildTree(cv) {
     kind: 'En-tête',
     locked: true, // l'en-tête reste toujours affiché ; ses coordonnées peuvent être masquées
     path: ['hero'],
+    fields: HERO_FIELDS,
     children: listChildren(HERO_FIELDS, cv.hero, ['hero']),
   });
 
@@ -740,6 +744,7 @@ export function buildTree(cv) {
         kind: def.label,
         zone: zone.key,
         path,
+        fields: def.fields || [],
         children: listChildren(def.fields, block, path),
       });
     });

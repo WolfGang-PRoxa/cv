@@ -1,18 +1,23 @@
 // Vue de génération : création (ou modification) d'un CV à partir de la base,
-// en choisissant les éléments à masquer.
+// en choisissant les éléments à masquer et en modifiant, si besoin, leurs textes dans ce CV seulement.
 
 import { h, button, uiIcon, toast, confirmDialog } from '../lib/dom.js';
 import { state, saveCv } from '../lib/state.js';
 import { createPreview } from '../components/preview.js';
 import { buildTree } from '../../shared/cv/schema.js';
 import { clone, newId } from '../../shared/cv/ids.js';
+import { cleanEdits, textFieldsOf, textValue } from '../../shared/cv/edits.js';
 
 export function mount(container, params, { navigate, setDirty }) {
   const existing = params?.cvId ? state.cvs.find((cv) => cv.id === params.cvId) : null;
-  const snapshot = existing ? existing.snapshot : clone(state.base);
+  // Copies de travail : rien ne change dans la liste des CV avant l'enregistrement.
+  const snapshot = clone(existing ? existing.snapshot : state.base);
+  const original = clone(snapshot); // textes avant les modifications de cette séance
   const hidden = new Set(existing?.hidden || []);
-  const tree = buildTree(snapshot);
+  const edits = clone(existing?.edits || {}); // textes modifiés dans ce CV : { id: { champ: texte } }
+  let tree = buildTree(snapshot);
   const collapsed = new Set();
+  const editing = new Set(); // éléments dont les textes sont ouverts
   let filter = '';
 
   // Par défaut, seuls les blocs et l'en-tête sont dépliés.
@@ -68,13 +73,13 @@ export function mount(container, params, { navigate, setDirty }) {
           uiIcon('arrowLeft', 15),
           h('span', {}, 'Mes CV'),
         ),
-        h('h1', {}, existing ? `Éléments affichés · ${existing.name}` : 'Nouveau CV'),
+        h('h1', {}, existing ? `Contenu · ${existing.name}` : 'Nouveau CV'),
         h(
           'p',
           { class: 'muted' },
           existing
-            ? 'Les cases décochées masquent l’élément (et tout ce qu’il contient) dans ce CV.'
-            : 'Le CV est généré à partir du CV de référence enregistré. Les cases décochées masquent l’élément et tout ce qu’il contient.',
+            ? 'Les cases décochées masquent l’élément (et tout ce qu’il contient) dans ce CV. Le crayon modifie ses textes dans ce CV seulement.'
+            : 'Le CV est généré à partir du CV de référence enregistré. Les cases décochées masquent l’élément et tout ce qu’il contient ; le crayon modifie ses textes dans ce CV seulement, sans toucher au CV de référence.',
         ),
       ),
       h(
@@ -112,7 +117,8 @@ export function mount(container, params, { navigate, setDirty }) {
             variant: 'ghost',
             onClick: () => {
               tree.forEach((node) => collapsed.add(node.id));
-              renderTree();
+              editing.clear();
+              refreshLabels();
             },
           }),
         ),
@@ -150,10 +156,13 @@ export function mount(container, params, { navigate, setDirty }) {
         changed();
       },
     });
+    const texts = textFieldsOf(snapshot, node);
+    const isEditing = editing.has(node.id);
+    const editedCount = Object.keys(edits[node.id] || {}).length;
     const row = h(
       'div',
       {
-        class: `tree-row${effectivelyHidden ? ' is-hidden' : ''}`,
+        class: `tree-row${effectivelyHidden ? ' is-hidden' : ''}${isEditing ? ' is-editing' : ''}`,
         style: { paddingLeft: `${8 + depth * 18}px` },
         role: 'treeitem',
       },
@@ -178,24 +187,126 @@ export function mount(container, params, { navigate, setDirty }) {
         { class: 'tree-label' },
         checkbox,
         h('span', { class: 'tree-text' }, node.label || '(sans titre)'),
+        editedCount ? h('span', { class: 'tree-edited', title: 'Textes modifiés dans ce CV' }, 'modifié') : null,
         h('span', { class: 'tree-kind' }, node.kind),
       ),
+      texts.length
+        ? h(
+            'button',
+            {
+              type: 'button',
+              class: `icon-btn tree-edit${isEditing ? ' is-active' : ''}`,
+              title: isEditing ? 'Fermer les textes' : 'Modifier les textes de cet élément dans ce CV',
+              'aria-expanded': String(isEditing),
+              onClick: () => {
+                if (editing.has(node.id)) editing.delete(node.id);
+                else editing.add(node.id);
+                refreshLabels();
+              },
+            },
+            uiIcon('edit', 14),
+          )
+        : h('span', { class: 'tree-edit-spacer' }),
     );
+    const panel = isEditing && texts.length ? textPanel(node, texts, depth) : null;
     const children =
       hasChildren && !isCollapsed
         ? node.children.flatMap((child) => renderNode(child, depth + 1, effectivelyHidden) || [])
         : [];
-    return [row, ...children];
+    return panel ? [row, panel, ...children] : [row, ...children];
+  }
+
+  /** Textes d'un élément, modifiables pour ce CV seulement. */
+  function textPanel(node, texts, depth) {
+    const fields = texts.map(({ key, field, owner }) => {
+      const isEdited = edits[node.id]?.[key] !== undefined;
+      const onInput = (event) => {
+        owner[field.key] = event.target.value;
+        (edits[node.id] ||= {})[key] = event.target.value;
+        if (!isEdited) {
+          // Premier changement : le repère « modifié » et le bouton pour revenir au texte de référence apparaissent.
+          setDirty(true);
+          renderTree();
+          const again = treeEl.querySelector(`[data-text-key="${CSS.escape(`${node.id}|${key}`)}"]`);
+          again?.focus();
+          if (again?.setSelectionRange) again.setSelectionRange(again.value.length, again.value.length);
+        }
+        changed({ tree: false });
+      };
+      const multiline = field.type === 'textarea' || field.type === 'rich';
+      const input = h(multiline ? 'textarea' : 'input', {
+        class: 'input input--small',
+        ...(multiline ? { rows: field.rows || 3 } : { type: 'text' }),
+        value: owner[field.key] ?? '',
+        placeholder: field.placeholder || '',
+        spellcheck: 'true',
+        'data-text-key': `${node.id}|${key}`,
+        onInput,
+      });
+      const reference = textValue(state.base, node.id, key) ?? textValue(original, node.id, key);
+      return h(
+        'label',
+        { class: 'field' },
+        h(
+          'span',
+          { class: 'field-label' },
+          field.label || key,
+          isEdited
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'link-btn',
+                  title: reference ? `Texte du CV de référence : ${reference}` : 'Texte du CV de référence',
+                  onClick: (event) => {
+                    event.preventDefault();
+                    owner[field.key] = reference ?? '';
+                    delete edits[node.id][key];
+                    if (!Object.keys(edits[node.id]).length) delete edits[node.id];
+                    setDirty(true);
+                    changed();
+                  },
+                },
+                'Reprendre le texte de référence',
+              )
+            : null,
+        ),
+        input,
+        field.type === 'rich' ? h('span', { class: 'field-hint' }, '**texte** pour mettre en gras') : null,
+      );
+    });
+    return h(
+      'div',
+      { class: 'tree-texts', style: { marginLeft: `${30 + depth * 18}px` } },
+      h('p', { class: 'field-hint' }, 'Modifié dans ce CV seulement : le CV de référence ne change pas.'),
+      ...fields,
+    );
+  }
+
+  function updateCounter() {
+    const edited = Object.values(edits).reduce((total, fields) => total + Object.keys(fields).length, 0);
+    counter.textContent = edited
+      ? `${hidden.size} masqué(s) · ${edited} texte(s) modifié(s)`
+      : `${hidden.size} masqué(s)`;
   }
 
   function renderTree() {
+    const scroll = treeEl.scrollTop;
     treeEl.replaceChildren(...tree.flatMap((node) => renderNode(node, 0, false) || []));
-    counter.textContent = `${hidden.size} masqué(s)`;
+    treeEl.scrollTop = scroll;
+    updateCounter();
   }
 
-  function changed() {
-    setDirty(true);
+  /** Arbre reconstruit : les noms des éléments suivent les textes modifiés. */
+  function refreshLabels() {
+    tree = buildTree(snapshot);
     renderTree();
+  }
+
+  function changed({ tree: redraw = true } = {}) {
+    setDirty(true);
+    if (redraw) renderTree();
+    else updateCounter();
     preview.update(snapshot, { hidden: [...hidden] });
   }
 
@@ -215,8 +326,9 @@ export function mount(container, params, { navigate, setDirty }) {
       if (!ok) return;
     }
     const now = new Date().toISOString();
+    const kept = cleanEdits(snapshot, edits);
     const record = existing
-      ? { ...existing, name, notes: notesInput.value.trim(), hidden: [...hidden] }
+      ? { ...existing, name, notes: notesInput.value.trim(), hidden: [...hidden], snapshot, edits: kept }
       : {
           id: newId('cv'),
           name,
@@ -225,6 +337,7 @@ export function mount(container, params, { navigate, setDirty }) {
           baseRevision: state.base.revision || 1,
           hidden: [...hidden],
           snapshot,
+          edits: kept,
         };
     const saved = await saveCv(record);
     setDirty(false);

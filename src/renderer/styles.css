@@ -1048,6 +1048,53 @@ textarea.input {
   color: var(--muted);
   font-size: 0.72rem;
 }
+.tree-edited {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.tree-edit,
+.tree-edit-spacer {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.tree-edit.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.tree-row.is-editing {
+  background: var(--surface-2);
+}
+.tree-texts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 2px 6px 8px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.tree-texts .field-label {
+  justify-content: space-between;
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.link-btn:hover {
+  text-decoration: underline;
+}
 
 /* -- Éditeur ------------------------------------------------------------ */
 .editor {

@@ -16,12 +16,13 @@ The app interface is in French; labels below are given in English, with the Fren
 - Export to **PDF** (A4, print layout) or to a standalone **HTML page**, opened in the browser.
 - Rename, duplicate, delete.
 - **Publish to GitHub**: the “Publier” button creates a GitHub release holding the CV’s PDF and HTML page, with a title, a tag (`cv-<name>-v<n>`, suggested automatically) and an optional description. Each CV’s releases are listed with their files, can be reloaded from GitHub (“Actualiser”) or deleted. A badge flags a CV changed since its last release.
-- CVs created before a change to the base are flagged and can be updated in one click: the base content is taken over and hidden elements are kept.
+- CVs created before a change to the base are flagged and can be updated in one click: the base content is taken over, and hidden elements and texts edited in the CV are kept.
 
 ### New CV
 
 - Name and personal notes (recipient, job offer…).
 - Tree of every element of the reference CV: an unchecked box hides the element and everything inside it.
+- The pencil next to an element opens its texts (titles, dates, descriptions…), which can be changed in this CV only: the reference CV does not change, and “Reprendre le texte de référence” brings the original back.
 - Search filter in the tree and instant preview of the result.
 
 ### Reference CV (editor)
@@ -80,12 +81,12 @@ At launch, the app checks GitHub releases, downloads the new version in the back
 
 Data is saved in `%APPDATA%\CV Studio` (the base and CVs can be placed in a synced folder, see “Sync between computers”):
 
-| File              | Content                                                                |
-| ----------------- | ---------------------------------------------------------------------- |
-| `base.json`       | Reference CV (with its version number)                                 |
-| `cvs/<id>.json`   | Generated CVs: name, notes, hidden elements and a snapshot of the base |
-| `settings.json`   | App settings (specific to the computer)                                |
-| `sync-state.json` | State of the last remote sync (fingerprints of the elements)           |
+| File              | Content                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `base.json`       | Reference CV (with its version number)                                               |
+| `cvs/<id>.json`   | Generated CVs: name, notes, hidden elements, edited texts and a snapshot of the base |
+| `settings.json`   | App settings (specific to the computer)                                              |
+| `sync-state.json` | State of the last remote sync (fingerprints of the elements)                         |
 
 On first launch, the base is initialized with a fictional sample CV (Camille Martin) shipped with the app. To start from your own CV, use “Importer une base (JSON)” (import a base) in the settings. No personal data ships in the app or in this public repository. Uninstalling keeps this folder.
 

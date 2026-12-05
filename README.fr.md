@@ -16,12 +16,13 @@ L'interface de l'application est en français.
 - Export en **PDF** (format A4, mise en page d'impression) ou en **page HTML** autonome, ouverture dans le navigateur.
 - Renommage, duplication, suppression.
 - **Publication sur GitHub** : le bouton « Publier » crée une release GitHub contenant le PDF et la page HTML du CV, avec un titre, un tag (`cv-<nom>-v<n>`, proposé automatiquement) et une description facultative. Les publications de chaque CV sont listées avec leurs fichiers, peuvent être relues depuis GitHub (« Actualiser ») ou supprimées. Un badge signale un CV modifié depuis sa dernière publication.
-- Signalement des CV créés avant une modification de la base, et mise à jour en un clic : le contenu de la base est repris, les éléments masqués sont conservés.
+- Signalement des CV créés avant une modification de la base, et mise à jour en un clic : le contenu de la base est repris, les éléments masqués et les textes modifiés dans le CV sont conservés.
 
 ### Nouveau CV
 
 - Nom et notes personnelles (destinataire, offre visée…).
 - Arbre de tous les éléments du CV de référence : une case décochée masque l'élément et tout ce qu'il contient.
+- Le crayon à côté d'un élément ouvre ses textes (titres, dates, descriptions…), modifiables dans ce CV seulement : le CV de référence ne change pas, et « Reprendre le texte de référence » rétablit l'original.
 - Filtre de recherche dans l'arbre et aperçu instantané du résultat.
 
 ### CV de référence (éditeur)
@@ -80,12 +81,12 @@ Au lancement, l'application vérifie les releases GitHub, télécharge la nouvel
 
 Les données sont enregistrées dans `%APPDATA%\CV Studio` (la base et les CV peuvent être placés dans un dossier synchronisé, voir « Synchronisation entre postes ») :
 
-| Fichier           | Contenu                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------- |
-| `base.json`       | CV de référence (avec son numéro de version)                                                |
-| `cvs/<id>.json`   | CV générés : nom, notes, éléments masqués et instantané de la base au moment de la création |
-| `settings.json`   | Paramètres de l'application (propres au poste)                                              |
-| `sync-state.json` | État de la dernière synchronisation distante (empreintes des éléments)                      |
+| Fichier           | Contenu                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `base.json`       | CV de référence (avec son numéro de version)                                                                 |
+| `cvs/<id>.json`   | CV générés : nom, notes, éléments masqués, textes modifiés et instantané de la base au moment de la création |
+| `settings.json`   | Paramètres de l'application (propres au poste)                                                               |
+| `sync-state.json` | État de la dernière synchronisation distante (empreintes des éléments)                                       |
 
 Au premier lancement, la base est initialisée avec un CV d'exemple fictif (Camille Martin) livré dans l'application. Pour partir de son propre CV, utiliser « Importer une base (JSON) » dans les paramètres. Aucune donnée personnelle n'est livrée dans l'application ni dans ce dépôt public. La désinstallation conserve ce dossier.
 

@@ -15,6 +15,7 @@ import { state, api, on, saveCv, deleteCv, renderExport, renderPdf } from '../li
 import { createPreview } from '../components/preview.js';
 import { buildTree, indexTree } from '../../shared/cv/schema.js';
 import { clone, newId } from '../../shared/cv/ids.js';
+import { applyEdits, cleanEdits } from '../../shared/cv/edits.js';
 import { slugify, suggestTag, validateCvTag } from '../../shared/github-tags.js';
 
 let selectedId = null;
@@ -23,13 +24,18 @@ function isOutdated(cv) {
   return (cv.baseRevision || 0) < (state.base.revision || 0);
 }
 
-/** Met à jour l'instantané d'un CV à partir de la base actuelle, en conservant les éléments masqués. */
+/**
+ * Met à jour l'instantané d'un CV à partir de la base actuelle, en conservant les éléments masqués et les
+ * textes modifiés dans ce CV.
+ */
 export function refreshFromBase(cv) {
-  const snapshot = clone(state.base);
+  const edits = cleanEdits(state.base, cv.edits);
+  const snapshot = applyEdits(clone(state.base), edits);
   const known = indexTree(buildTree(snapshot));
   return {
     ...cv,
     snapshot,
+    edits,
     baseRevision: state.base.revision,
     hidden: (cv.hidden || []).filter((id) => known.has(id)),
   };
@@ -214,7 +220,11 @@ export function mount(container, params, { navigate }) {
               title: 'Ouvrir dans le navigateur',
               onClick: () => openBrowser(cv.snapshot, cv.hidden, cv.name),
             }),
-            button('Éléments affichés', { icon: 'eye', onClick: () => navigate('generator', { cvId: cv.id }) }),
+            button('Modifier le contenu', {
+              icon: 'layers',
+              title: 'Éléments affichés et textes de ce CV',
+              onClick: () => navigate('generator', { cvId: cv.id }),
+            }),
             button('', { icon: 'edit', title: 'Renommer', onClick: () => rename(cv) }),
             button('', { icon: 'copy', title: 'Dupliquer', onClick: () => duplicate(cv) }),
             button('', { icon: 'trash', title: 'Supprimer', variant: 'ghost-danger', onClick: () => remove(cv) }),
@@ -232,7 +242,7 @@ export function mount(container, params, { navigate }) {
                 h(
                   'p',
                   {},
-                  'Ce CV conserve le contenu de la base au moment de sa création. La mise à jour reprend le contenu actuel de la base, en gardant les éléments masqués ; les nouveaux éléments de la base seront affichés.',
+                  'Ce CV conserve le contenu de la base au moment de sa création. La mise à jour reprend le contenu actuel de la base, en gardant les éléments masqués et les textes modifiés dans ce CV ; les nouveaux éléments de la base seront affichés.',
                 ),
               ),
               button('Mettre à jour depuis la base', {
