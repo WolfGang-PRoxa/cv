@@ -19,11 +19,13 @@
 //   GET  /v1/admin/accounts        liste des comptes
 //   POST /v1/admin/accounts/:id    { blocked?: raison | null, quota?: octets | null }
 // GET /v1/health                   état du service et fournisseurs de connexion disponibles
+// GET /privacy                     règles de confidentialité (lien de l'écran de consentement Google)
 //
 // Le service ne garde que l'identifiant et le nom du compte (login GitHub ou adresse Google), le nom donné à chaque
 // poste et les données synchronisées. L'accès obtenu pendant la connexion sert une seule fois, à lire l'identité du
 // compte, puis il est révoqué.
 
+import { privacyPage } from './privacy.ts';
 import {
   accountId,
   accountIdValid,
@@ -577,6 +579,7 @@ export default {
     const url = new URL(req.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     try {
+      if (path === '/privacy' && req.method === 'GET') return privacyPage();
       if (path === '/' || path === '/v1/health')
         return json({ service: SERVICE, version: VERSION, ok: true, providers: providers(env) });
       if (path === '/v1/auth/login' && req.method === 'GET') return startSignIn(url, env);
