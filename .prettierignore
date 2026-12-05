@@ -4,3 +4,4 @@ dist/
 out/
 release/
 package-lock.json
+.wrangler/

@@ -2,7 +2,7 @@
 //   base.json      CV de référence                                    ┐ dossier de données :
 //   cvs/<id>.json  CV générés (instantané de la base + éléments masqués) ┘ AppData, ou dossier synchronisé
 //   settings.json  paramètres de l'application (toujours dans AppData : propres à chaque poste)
-//   sync-state.json état de la dernière synchronisation GitHub (AppData)
+//   sync-state.json état de la dernière synchronisation distante (AppData)
 
 import { app } from 'electron';
 import fs from 'node:fs/promises';
@@ -19,10 +19,12 @@ export const DEFAULT_SETTINGS = {
   // Publication des CV en releases GitHub. `repo` vide : dépôt de l'application.
   // `token` : jeton chiffré (« enc:… »), jamais transmis à l'interface.
   github: { repo: '', token: '' },
-  // Synchronisation entre postes : 'off', 'folder' (dossier synchronisé, ex. OneDrive)
-  // ou 'gist' (Gist secret chiffré). `key` : clé de chiffrement protégée (« enc:… »),
-  // jamais transmise à l'interface.
-  sync: { mode: 'off', folder: '', gistId: '', salt: '', key: '', login: '' },
+  // Synchronisation entre postes : 'off', 'cloud' (compte GitHub ou Google, service
+  // cv.romainpiau.dev), 'folder' (dossier synchronisé, ex. OneDrive) ou 'gist' (Gist
+  // secret chiffré). `token` (clé du poste pour le service) et `key` (clé de
+  // chiffrement du Gist) sont protégés (« enc:… ») et jamais transmis à l'interface.
+  // `login` : nom du compte affiché ; `provider` : 'github' ou 'google'.
+  sync: { mode: 'off', folder: '', gistId: '', salt: '', key: '', token: '', account: '', provider: '', login: '' },
   window: {
     mode: 'maximized',
     bounds: { x: 120, y: 80, width: 1400, height: 900 },

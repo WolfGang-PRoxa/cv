@@ -1,0 +1,32 @@
+# Service de synchronisation des données de CV Studio : https://cv.romainpiau.dev
+# Contenus dans R2 (cv-studio-data), comptes, postes et liste des éléments dans D1 (cv-sync).
+# Secrets (jamais dans le dépôt, voir README) : STATE_SECRET, GITHUB_CLIENT_ID et GITHUB_CLIENT_SECRET,
+# GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET, ADMIN_TOKEN (facultatif).
+name = "cv-sync"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+workers_dev = false
+
+routes = [{ pattern = "cv.romainpiau.dev", custom_domain = true }]
+
+[vars]
+# 500 Mo par compte, 60 Mo par élément (une image de 10 Mo pèse environ 13,5 Mo une fois dans le JSON d'un CV).
+DEFAULT_QUOTA = "524288000"
+MAX_SIZE = "62914560"
+
+[[r2_buckets]]
+binding = "DATA"
+bucket_name = "cv-studio-data"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cv-sync"
+database_id = "48c0a1df-10d5-493a-94e9-5a7e66203899"
+migrations_dir = "migrations"
+
+[observability]
+enabled = true
+
+# Nettoyage quotidien : connexions expirées, contenus qui ne servent plus depuis plus de 30 jours
+[triggers]
+crons = ["37 3 * * *"]

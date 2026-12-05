@@ -4,3 +4,7 @@ dist/
 release/
 *.log
 .env
+
+# Service Cloudflare : secrets locaux et état de wrangler
+.dev.vars
+.wrangler/

@@ -44,12 +44,13 @@ Dans les champs de texte long :
 ### Paramètres
 
 - **Mises à jour automatiques** (activées par défaut) : au lancement, l'application vérifie les releases GitHub, télécharge la nouvelle version en arrière-plan et l'installe à la fermeture. Un bouton permet aussi de redémarrer immédiatement pour l'installer.
-- **Synchronisation entre postes** : le CV de référence et les CV générés se retrouvent automatiquement sur chacun de ses ordinateurs. Trois choix :
+- **Synchronisation entre postes** : le CV de référence et les CV générés se retrouvent automatiquement sur chacun de ses ordinateurs. Quatre choix :
   - _Désactivée_ (par défaut) : les données restent sur le poste ;
+  - _Compte GitHub ou Google_ : connexion dans le navigateur avec un compte GitHub ou Google au service de synchronisation de CV Studio (`cv.romainpiau.dev`, un Worker Cloudflare : voir [cloudflare/README.fr.md](cloudflare/README.fr.md)). Le service ne lit que l'identité du compte, puis révoque aussitôt l'accès obtenu ; aucun accès aux dépôts, aux e-mails ou aux fichiers n'est demandé. Le poste reçoit sa propre clé, gardée chiffrée par Windows. Même rythme que le mode Gist (envoi trois secondes après chaque enregistrement, récupération au lancement, au retour sur la fenêtre et toutes les dix minutes). Le service refuse un envoi qui écraserait une version arrivée entre-temps d'un autre poste : l'application refait alors la fusion. Les données sont gardées par le service sans chiffrement de bout en bout (contrairement au mode Gist) ;
   - _Dossier synchronisé_ : les données sont enregistrées dans un dossier choisi (OneDrive, Dropbox, Google Drive…), que ce service synchronise. Un dossier qui contient déjà des données (créées sur un autre poste) est utilisé tel quel ; sinon les données du poste y sont copiées. Une modification faite ailleurs est rechargée aussitôt ;
   - _GitHub, chiffré_ : les données sont chiffrées par un mot de passe (AES-256-GCM, clé dérivée par scrypt) puis envoyées dans un Gist secret du compte GitHub de l'utilisateur. GitHub ne reçoit que des données illisibles, y compris les noms de fichiers ; le mot de passe n'est jamais transmis et sa clé est gardée chiffrée par Windows. Envoi trois secondes après chaque enregistrement, récupération au lancement, au retour sur la fenêtre et toutes les dix minutes. Le même mot de passe est demandé sur chaque poste (un mot de passe différent est refusé). Un CV modifié sur deux postes entre deux synchronisations est conservé en deux exemplaires ; pour le CV de référence, l'application demande quelle version garder et enregistre l'autre dans le dossier de l'application.
 
-  Les paramètres (fenêtre, thème, jeton) restent propres à chaque poste. Le jeton utilisé est celui de « Publication sur GitHub » ou de GitHub CLI ; un jeton à accès précis doit avoir la permission de compte « Gists » en lecture et écriture.
+  Les paramètres (fenêtre, thème, jeton) restent propres à chaque poste. Pour le mode Gist, le jeton utilisé est celui de « Publication sur GitHub » ou de GitHub CLI ; un jeton à accès précis doit avoir la permission de compte « Gists » en lecture et écriture.
 
 - **Raccourcis** : création d'un raccourci « CV Studio » sur le Bureau et dans le menu Démarrer. Pour chaque emplacement, l'application indique ce qu'elle trouve et agit en conséquence :
   - aucun raccourci : bouton « Créer le raccourci » ;
@@ -84,7 +85,7 @@ Les données sont enregistrées dans `%APPDATA%\CV Studio` (la base et les CV pe
 | `base.json`       | CV de référence (avec son numéro de version)                                                |
 | `cvs/<id>.json`   | CV générés : nom, notes, éléments masqués et instantané de la base au moment de la création |
 | `settings.json`   | Paramètres de l'application (propres au poste)                                              |
-| `sync-state.json` | État de la dernière synchronisation GitHub (empreintes des éléments)                        |
+| `sync-state.json` | État de la dernière synchronisation distante (empreintes des éléments)                      |
 
 Au premier lancement, la base est initialisée avec un CV d'exemple fictif (Camille Martin) livré dans l'application. Pour partir de son propre CV, utiliser « Importer une base (JSON) » dans les paramètres. Aucune donnée personnelle n'est livrée dans l'application ni dans ce dépôt public. La désinstallation conserve ce dossier.
 
@@ -166,7 +167,8 @@ src/
     exporter.js         Exports PDF, HTML, JSON
     updater.js          Mises à jour automatiques (electron-updater)
     github.js           Publication des CV en releases GitHub
-    sync.js             Synchronisation entre postes (dossier ou Gist chiffré)
+    sync.js             Synchronisation entre postes (compte, dossier ou Gist chiffré)
+    sync-service.js     Client du service de synchronisation et connexion par le navigateur (testé)
     sync-crypto.js      Chiffrement des données synchronisées (vérifié par check.mjs)
     window-bounds.js    Taille et position de la fenêtre au lancement
     shortcuts.js        Raccourcis Bureau et menu Démarrer
@@ -185,6 +187,7 @@ src/
     icons.js            Bibliothèque d'icônes et de logos
     sample-cv.json      CV d'exemple fictif livré avec l'application
     template/           Feuille de style et script intégrés à chaque CV
+cloudflare/             Service de synchronisation cv.romainpiau.dev (Worker Cloudflare, voir son README)
 scripts/check.mjs       Vérifications automatiques
 scripts/release.mjs     Publication d'une version : vérifications, puis envoi du tag vX.Y.Z
 scripts/changelog-notes.mjs  Notes de version tirées des deux journaux des modifications

@@ -526,6 +526,15 @@ export function describeSync(sync) {
     ? new Date(sync.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
     : null;
   if (sync?.state === 'error') return { tone: 'error', text: `Synchronisation impossible : ${sync.error}` };
+  if (sync?.mode === 'cloud') {
+    if (sync.state === 'syncing') return { tone: 'muted', text: 'Synchronisation en cours…' };
+    const who = sync.login ? ` ${sync.login}` : '';
+    const account = `compte ${PROVIDER_NAMES[sync.provider] || ''}${who}`.replace(/\s+/g, ' ').trim();
+    return {
+      tone: 'ok',
+      text: time ? `Synchronisé avec le ${account} à ${time}.` : `Synchronisation active avec le ${account}.`,
+    };
+  }
   if (sync?.mode === 'folder') return { tone: 'ok', text: `Données enregistrées dans ${sync.folder}.` };
   if (sync?.mode === 'gist') {
     if (sync.state === 'syncing') return { tone: 'muted', text: 'Synchronisation en cours…' };
@@ -538,12 +547,17 @@ export function describeSync(sync) {
   return { tone: 'muted', text: 'Les données restent sur ce poste.' };
 }
 
-/** Carte « Synchronisation » : aucune, dossier synchronisé ou Gist secret chiffré. */
+const PROVIDER_NAMES = { github: 'GitHub', google: 'Google' };
+
+/** Carte « Synchronisation » : aucune, compte GitHub ou Google, dossier synchronisé ou Gist secret chiffré. */
 function createSyncCard(cleanups) {
   const statusLine = h('div', { class: 'github-status' });
   const body = h('div', { class: 'sync-body' });
-  let pendingMode = null; // mode choisi mais pas encore activé (formulaire du mot de passe)
+  let pendingMode = null; // mode choisi mais pas encore activé (choix du compte, mot de passe du Gist)
+  let chooseAccount = false; // « Changer de compte » : le fournisseur propose de choisir le compte
   let busy = false;
+  let signingIn = null; // fournisseur dont la page de connexion est ouverte dans le navigateur
+  let providers; // fournisseurs proposés par le service : undefined (pas encore lus), null (injoignable)
 
   const radios = {};
   const modeRadio = (value, label, description) => {
@@ -581,8 +595,9 @@ function createSyncCard(cleanups) {
       render();
       return;
     }
-    if (mode === 'gist') {
-      pendingMode = 'gist';
+    if (mode === 'gist' || mode === 'cloud' || mode === 'cloud-change') {
+      pendingMode = mode === 'gist' ? 'gist' : 'cloud';
+      chooseAccount = mode === 'cloud-change';
       render();
       return;
     }
@@ -604,7 +619,9 @@ function createSyncCard(cleanups) {
       message:
         current === 'folder'
           ? 'Les données du dossier synchronisé sont recopiées sur ce poste, puis l’application les enregistre de nouveau dans son propre dossier.'
-          : 'Ce poste n’enverra plus ses modifications et ne recevra plus celles des autres postes. Les données synchronisées sur GitHub ne sont pas supprimées.',
+          : current === 'cloud'
+            ? 'Ce poste est déconnecté du service de synchronisation : il n’enverra plus ses modifications et ne recevra plus celles des autres postes. Les données restent sur ce poste et sur le service, pour vos autres postes.'
+            : 'Ce poste n’enverra plus ses modifications et ne recevra plus celles des autres postes. Les données synchronisées sur GitHub ne sont pas supprimées.',
       confirmLabel: 'Désactiver',
       danger: true,
     });
@@ -616,6 +633,106 @@ function createSyncCard(cleanups) {
       state.sync = await api.sync.disable();
       toast('Synchronisation désactivée');
     });
+  }
+
+  let loadingProviders = false;
+  async function loadProviders() {
+    if (loadingProviders) return;
+    loadingProviders = true;
+    providers = await api.sync.providers().catch(() => null);
+    loadingProviders = false;
+    render();
+  }
+
+  async function connect(provider) {
+    await guarded(async () => {
+      signingIn = provider;
+      render();
+      try {
+        state.sync = await api.sync.enableCloud(provider, { choose: chooseAccount });
+      } catch (error) {
+        if (/connexion annulée/.test(errorMessage(error))) return;
+        throw error;
+      } finally {
+        signingIn = null;
+      }
+      pendingMode = null;
+      chooseAccount = false;
+      if (state.sync.state === 'error')
+        toast(`Synchronisation : ${state.sync.error}`, { type: 'error', duration: 7000 });
+      else toast(`Ce poste est connecté avec le compte ${PROVIDER_NAMES[provider]} ${state.sync.login || ''}`.trim());
+    });
+  }
+
+  function cloudForm() {
+    if (providers === undefined) loadProviders();
+    const parts = [];
+    if (signingIn) {
+      parts.push(
+        h(
+          'p',
+          { class: 'field-hint' },
+          `Page de connexion ${PROVIDER_NAMES[signingIn]} ouverte dans le navigateur : terminez la connexion, puis revenez ici.`,
+        ),
+        h(
+          'div',
+          { class: 'row row--wrap' },
+          button('Annuler la connexion', { size: 'small', onClick: () => api.sync.cancelSignIn() }),
+        ),
+      );
+    } else {
+      const offered = providers || [];
+      parts.push(
+        h(
+          'p',
+          { class: 'field-hint' },
+          'Connectez ce poste avec le même compte sur chacun de vos ordinateurs : le CV de référence et les CV générés y sont envoyés et récupérés automatiquement, par le service de synchronisation de CV Studio (cv.romainpiau.dev). ',
+          'Le service ne lit que l’identité du compte (son nom) ; aucun accès à vos dépôts, à vos e-mails ou à vos fichiers n’est demandé. Si des données sont déjà sur le service, elles sont fusionnées avec celles de ce poste.',
+        ),
+        providers === undefined
+          ? h('p', { class: 'muted' }, 'Recherche du service de synchronisation…')
+          : providers === null
+            ? h(
+                'p',
+                { class: 'muted' },
+                'Service de synchronisation injoignable : vérifier la connexion Internet, puis réessayer.',
+              )
+            : !offered.length
+              ? h('p', { class: 'muted' }, 'La connexion au service de synchronisation n’est pas encore ouverte.')
+              : null,
+        h(
+          'div',
+          { class: 'row row--wrap' },
+          ...offered.map((provider) =>
+            button(`Se connecter avec ${PROVIDER_NAMES[provider]}`, {
+              icon: 'user',
+              size: 'small',
+              variant: 'primary',
+              onClick: () => connect(provider),
+            }),
+          ),
+          providers === null
+            ? button('Réessayer', {
+                icon: 'refresh',
+                size: 'small',
+                onClick: () => {
+                  providers = undefined;
+                  render();
+                },
+              })
+            : null,
+          button('Annuler', {
+            size: 'small',
+            onClick: () => {
+              pendingMode = null;
+              chooseAccount = false;
+              render();
+            },
+          }),
+        ),
+      );
+    }
+    return h('div', { class: 'sync-form' }, ...parts.filter(Boolean));
   }
 
   function gistForm() {
@@ -687,7 +804,36 @@ function createSyncCard(cleanups) {
     );
     const parts = [];
     if (pendingMode === 'gist') parts.push(gistForm());
-    else if (sync.mode === 'folder') {
+    else if (pendingMode === 'cloud') parts.push(cloudForm());
+    else if (sync.mode === 'cloud') {
+      parts.push(
+        h(
+          'div',
+          { class: 'row row--wrap' },
+          sync.errorCode === 'signin'
+            ? button(`Se reconnecter avec ${PROVIDER_NAMES[sync.provider] || 'le compte'}`, {
+                icon: 'user',
+                size: 'small',
+                variant: 'primary',
+                onClick: () => {
+                  pendingMode = 'cloud';
+                  chooseAccount = false;
+                  connect(sync.provider);
+                },
+              })
+            : button('Synchroniser maintenant', {
+                icon: 'refresh',
+                size: 'small',
+                disabled: sync.state === 'syncing',
+                onClick: () =>
+                  guarded(async () => {
+                    state.sync = await api.sync.now();
+                  }),
+              }),
+          button('Changer de compte…', { icon: 'user', size: 'small', onClick: () => choose('cloud-change') }),
+        ),
+      );
+    } else if (sync.mode === 'folder') {
       parts.push(
         h(
           'div',
@@ -737,8 +883,13 @@ function createSyncCard(cleanups) {
     ),
     h(
       'div',
-      { class: 'radio-group radio-group--3' },
+      { class: 'radio-group' },
       modeRadio('off', 'Désactivée', 'Les données restent uniquement sur ce poste.'),
+      modeRadio(
+        'cloud',
+        'Compte GitHub ou Google',
+        'Connexion avec votre compte : les données passent par le service de synchronisation de CV Studio.',
+      ),
       modeRadio(
         'folder',
         'Dossier synchronisé',

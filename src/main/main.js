@@ -188,11 +188,11 @@ function registerIpc() {
 
   // Le jeton GitHub reste dans le processus principal : il est retiré des paramètres
   // envoyés à l'interface, et l'interface ne peut pas le modifier par ce biais.
-  // Même chose pour la clé de synchronisation, et les réglages de synchronisation ne
+  // Même chose pour les clés de synchronisation, et les réglages de synchronisation ne
   // changent que par les commandes « sync:… » ci-dessous.
   const publicSettings = ({
     github: { token, ...githubRest } = {},
-    sync: { key, salt, ...syncRest } = {},
+    sync: { key, salt, token: syncToken, ...syncRest } = {},
     ...rest
   }) => ({ ...rest, github: githubRest, sync: syncRest });
   handle('settings:get', async () => publicSettings(await storage.readSettings()));
@@ -223,6 +223,11 @@ function registerIpc() {
   handle('sync:status', () => sync.getStatus());
   handle('sync:choose-folder', () => sync.chooseFolder());
   handle('sync:enable-gist', (passphrase) => sync.enableGist(String(passphrase || '')));
+  handle('sync:providers', () => sync.cloudProviders());
+  handle('sync:enable-cloud', (provider, options) =>
+    sync.enableCloud(String(provider || ''), { choose: Boolean(options?.choose) }),
+  );
+  handle('sync:cancel-sign-in', () => sync.cancelSignIn());
   handle('sync:disable', () => sync.disable());
   handle('sync:now', () => sync.syncNow());
 

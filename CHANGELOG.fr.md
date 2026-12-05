@@ -8,6 +8,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et le p
 
 ## [Unreleased]
 
+### Ajouts
+
+- Synchronisation avec un compte GitHub ou Google : nouveau choix « Compte GitHub ou Google » dans Paramètres › Synchronisation entre postes. La connexion se fait dans le navigateur ; le CV de référence et les CV générés passent ensuite par le service de synchronisation de CV Studio (`cv.romainpiau.dev`), sans mot de passe à retenir. Le service ne lit que l'identité du compte et refuse un envoi qui écraserait une version arrivée entre-temps d'un autre poste. « Changer de compte » et « Se reconnecter » sont proposés dans la même carte. Les modes « Dossier synchronisé » et « GitHub, chiffré » restent disponibles.
+- Dossier `cloudflare/` : le Worker du service de synchronisation (comptes GitHub et Google, contenus dans R2, liste des éléments dans D1, quotas et administration), avec ses tests.
+
 ## [0.6.1] - 2026-12-05
 
 ### Améliorations
