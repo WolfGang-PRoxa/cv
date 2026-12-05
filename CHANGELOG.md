@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-05
+
+### Changed
+
+- Images added to a CV (photo and other image fields) can now weigh up to 10 MB instead of 4 MB.
+
+### Fixed
+
+- Without a photo, the CV header no longer squeezes the name into the photo column: the contact details stayed in the middle column and overlapped the name. The header now drops the photo column, on screen, on small screens and in print.
+
 ## [0.6.0] - 2026-11-27
 
 ### Added

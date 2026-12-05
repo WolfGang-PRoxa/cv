@@ -8,6 +8,16 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et le p
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-05
+
+### Améliorations
+
+- Les images ajoutées à un CV (photo et autres champs image) peuvent désormais peser jusqu'à 10 Mo au lieu de 4 Mo.
+
+### Corrections
+
+- Sans photo, l'en-tête du CV ne tasse plus le nom dans la colonne de la photo : les coordonnées restaient dans la colonne du milieu et chevauchaient le nom. L'en-tête retire désormais la colonne de la photo, à l'écran, sur petit écran et à l'impression.
+
 ## [0.6.0] - 2026-11-27
 
 ### Ajouts
