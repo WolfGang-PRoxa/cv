@@ -8,6 +8,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et le p
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-06
+
 ### Ajouts
 
 - Journal des erreurs : `%APPDATA%\CV Studio\logs\cv.log`, une ligne par événement avec la date, le niveau et la version de l'application, rotation à 1 Mo sur 3 fichiers (`cv.log`, `cv.1.log`, `cv.2.log`). Il note le lancement, les erreurs non prévues du processus principal et de la fenêtre, chaque commande en échec (enregistrement, export, synchronisation, publication GitHub, mises à jour) et chaque message d'erreur affiché. Les jetons, en-têtes d'autorisation, valeurs chiffrées, paramètres sensibles des adresses et le dossier personnel de l'utilisateur sont masqués avant l'écriture. Le journal reste toujours sur le poste, même quand les données sont dans un dossier synchronisé.

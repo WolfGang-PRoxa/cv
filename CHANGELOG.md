@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-06
+
 ### Added
 
 - Error log: `%APPDATA%\CV Studio\logs\cv.log`, one line per event with date, level and app version, rotated at 1 MB over 3 files (`cv.log`, `cv.1.log`, `cv.2.log`). It records the launch, unexpected errors of the main process and of the window, every failed command (save, export, sync, GitHub publishing, updates) and every error message shown. Tokens, authorization headers, encrypted values, sensitive URL parameters and the user's home folder are masked before writing. The log always stays on the computer, even when data lives in a synced folder.
