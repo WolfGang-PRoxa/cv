@@ -22,6 +22,19 @@ contextBridge.exposeInMainWorld('studio', {
   openInBrowser: (html, name) => invoke('export:browser', { html, name }),
   openDataFolder: () => invoke('data:open-folder'),
 
+  // Journal des erreurs et signalement d'un problème.
+  log: (level, scope, message) => invoke('log:write', level, scope, message),
+  openLog: () => invoke('log:open'),
+  openLogFolder: () => invoke('log:open-folder'),
+  getLogPath: () => invoke('log:path'),
+  copyText: (text) => invoke('clipboard:write', text),
+  openReport: (report) => invoke('report:open', report),
+  onUnexpectedError: (callback) => {
+    const listener = (_event, failure) => callback(failure);
+    ipcRenderer.on('app:unexpected-error', listener);
+    return () => ipcRenderer.removeListener('app:unexpected-error', listener);
+  },
+
   getSettings: () => invoke('settings:get'),
   saveSettings: (partial) => invoke('settings:save', partial),
   getDisplays: () => invoke('window:displays'),

@@ -4,7 +4,7 @@
 // - Animations et réglages du document.
 // - Aperçu en direct, avec sélection d'un élément par clic.
 
-import { h, button, uiIcon, toast, confirmDialog, choiceDialog, debounce } from '../lib/dom.js';
+import { h, button, uiIcon, toast, confirmDialog, choiceDialog, debounce, errorMessage } from '../lib/dom.js';
 import { state, saveBase, on } from '../lib/state.js';
 import { createPreview } from '../components/preview.js';
 import { renderFields, makeSortable, makeDropZone, moveItem } from '../components/form.js';
@@ -458,7 +458,7 @@ export function mount(container, _params, { setDirty }) {
       markDirty(false);
       toast(`CV de référence enregistré (version ${saved.revision})`);
     } catch (error) {
-      toast(`Enregistrement impossible : ${error.message}`, { type: 'error', duration: 6000 });
+      toast(`Enregistrement impossible : ${errorMessage(error)}`, { type: 'error', duration: 6000, error });
     } finally {
       saving = false;
     }

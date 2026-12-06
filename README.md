@@ -64,6 +64,7 @@ In long text fields:
 - **Publish to GitHub**: target repository (the app’s own by default) and sign-in. The app uses the saved personal token (encrypted by Windows, never sent to the interface), otherwise GitHub CLI’s (`gh auth login`). A fine-grained token limited to the repository, with the “Contents” permission in read and write, is enough.
 - **Appearance**: app theme (follow Windows, light or dark).
 - **Data**: open the data folder, export and import the base as JSON, restore the original base.
+- **Help**: open the error log or its folder, and “Signaler un problème” (report a problem), which opens a pre-filled issue on this repository (see “Error log” below).
 
 ## Installation
 
@@ -90,6 +91,12 @@ Data is saved in `%APPDATA%\CV Studio` (the base and CVs can be placed in a sync
 On first launch, the base is initialized with a fictional sample CV (Camille Martin) shipped with the app. To start from your own CV, use “Importer une base (JSON)” (import a base) in the settings. No personal data ships in the app or in this public repository. Uninstalling keeps this folder.
 
 A generated CV keeps a copy of the base as it was when it was created: changing the base does not change a CV already sent. Updating from the base is done on request, CV by CV.
+
+### Error log
+
+The app writes its log to `%APPDATA%\CV Studio\logs\cv.log`, never to the synced folder. Each line holds the date, the level (`ERROR`, `WARN`, `INFO`), the app version and the part of the app concerned, for example `2026-12-06 14:05:09 ERROR v0.9.0 [commande export:pdf] …`. Past 1 MB, `cv.log` becomes `cv.1.log`, then `cv.2.log`; older lines are deleted. Tokens, authorization headers, encrypted values (`enc:…`), sensitive URL parameters (`code`, `state`, `token`…) and the user's home folder (replaced by `%USERPROFILE%`) are masked before anything is written.
+
+Error messages for a real failure offer “Copier les détails” (copy details) and “Ouvrir le journal” (open the log). “Signaler un problème” in Settings › Help opens the GitHub “New issue” page of this repository, pre-filled with the version, Windows, the description and, if the box is ticked, the last 50 lines of the log: it only remains to review and submit it.
 
 ## Development
 
@@ -166,6 +173,8 @@ src/
     storage.js          Reading and writing data
     exporter.js         PDF, HTML, JSON exports
     updater.js          Automatic updates (electron-updater)
+    logger.js           Error log (%APPDATA%\CV Studio\logs)
+    log-core.js         Log lines, rotation and masking of secrets (tested)
     github.js           Publishing CVs as GitHub releases
     sync.js             Sync between computers (account or folder)
     sync-service.js     Sync service client and browser sign-in (tested)
@@ -180,6 +189,7 @@ src/
     components/         Preview, forms, window position frame
     lib/                Interface utilities, shared state
   shared/github-tags.js Rules for CV release tags
+  shared/report.js      Pre-filled GitHub issue for “Signaler un problème” (tested)
   shared/sync-merge.js  Three-way merge for sync (checked by check.mjs and tests)
   shared/cv/            CV engine, shared by the interface and the exports
     schema.js           Block and component types, editable fields

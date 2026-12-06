@@ -72,6 +72,7 @@ const UI_ICONS = {
   doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
   folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2Z"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.7c0 1.7-2.4 2.3-2.4 3.8M12 17h.01"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
   monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
@@ -115,24 +116,104 @@ export function button(label, { icon, variant = 'secondary', onClick, title, dis
 /* Notifications                                                      */
 /* ------------------------------------------------------------------ */
 
-export function toast(message, { type = 'info', duration = 3200 } = {}) {
+/** Version affichée dans les détails copiés (renseignée au démarrage de l'interface). */
+export const appContext = { version: '' };
+
+/** Note une ligne dans le journal de l'application (sans jamais faire échouer l'appelant). */
+export function logEntry(level, scope, message) {
+  try {
+    window.studio?.log?.(level, scope, String(message)).catch(() => {});
+  } catch {
+    /* pont indisponible */
+  }
+}
+
+/** Texte de « Copier les détails » : message, version, date et détail technique. */
+export function errorDetails(message, error) {
+  const date = new Date();
+  const lines = [
+    `CV Studio ${appContext.version ? `v${appContext.version}` : ''} — ${date.toLocaleString('fr-FR')}`.trim(),
+    `Message : ${message}`,
+  ];
+  if (error) {
+    const technical = typeof error === 'string' ? error : error.stack || errorMessage(error);
+    lines.push('', 'Détail technique :', technical);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Notification. Une erreur est notée dans le journal ; si `error` est fourni (échec réel, pas une
+ * simple saisie à corriger), elle propose « Copier les détails » et « Ouvrir le journal » et reste
+ * affichée plus longtemps (tant que la souris est dessus). `logged` : déjà noté par l'appelant.
+ */
+export function toast(message, { type = 'info', duration = 3200, error = null, logged = false } = {}) {
   let host = document.getElementById('toasts');
   if (!host) {
     host = h('div', { id: 'toasts', class: 'toasts', role: 'status', 'aria-live': 'polite' });
     document.body.append(host);
   }
-  const item = h(
-    'div',
-    { class: `toast toast--${type}` },
-    uiIcon(type === 'error' ? 'x' : 'check', 16),
-    h('span', {}, message),
-  );
-  host.append(item);
-  requestAnimationFrame(() => item.classList.add('is-visible'));
-  setTimeout(() => {
+  if (type === 'error' && !logged)
+    logEntry(error ? 'error' : 'warn', 'message', error ? errorDetails(message, error) : message);
+  const withActions = type === 'error' && Boolean(error);
+  let timer = null;
+  const dismiss = () => {
+    clearTimeout(timer);
     item.classList.remove('is-visible');
     setTimeout(() => item.remove(), 300);
-  }, duration);
+  };
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(dismiss, withActions ? Math.max(duration, 12000) : duration);
+  };
+  const actionButton = (label, icon, onClick) =>
+    h('button', { type: 'button', class: 'toast-action', onClick }, uiIcon(icon, 14), h('span', {}, label));
+  const copy = actionButton('Copier les détails', 'copy', async (event) => {
+    const label = event.currentTarget.querySelector('span');
+    try {
+      await window.studio.copyText(errorDetails(message, error));
+      label.textContent = 'Détails copiés';
+    } catch {
+      label.textContent = 'Copie impossible';
+    }
+  });
+  const item = h(
+    'div',
+    { class: ['toast', `toast--${type}`, withActions ? 'toast--actions' : ''].filter(Boolean).join(' ') },
+    uiIcon(type === 'error' ? 'x' : 'check', 16),
+    h(
+      'div',
+      { class: 'toast-content' },
+      h('span', {}, message),
+      withActions
+        ? h(
+            'div',
+            { class: 'toast-actions' },
+            copy,
+            actionButton('Ouvrir le journal', 'doc', () => window.studio.openLog()),
+          )
+        : null,
+    ),
+    withActions
+      ? h('button', { type: 'button', class: 'toast-close', 'aria-label': 'Fermer', onClick: dismiss }, uiIcon('x', 14))
+      : null,
+  );
+  if (withActions) {
+    item.addEventListener('mouseenter', () => clearTimeout(timer));
+    item.addEventListener('mouseleave', schedule);
+  }
+  host.append(item);
+  requestAnimationFrame(() => item.classList.add('is-visible'));
+  schedule();
+}
+
+/** Erreur non prévue (fenêtre ou processus principal) : déjà notée dans le journal par l'appelant. */
+export function unexpectedErrorToast(detail) {
+  toast('Un problème inattendu est survenu. Il a été noté dans le journal.', {
+    type: 'error',
+    error: detail || 'erreur inconnue',
+    logged: true,
+  });
 }
 
 /* ------------------------------------------------------------------ */

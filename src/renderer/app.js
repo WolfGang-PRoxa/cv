@@ -1,6 +1,17 @@
 // Point d'entrée de l'interface : navigation entre les vues, bandeau de mise à jour.
 
-import { h, uiIcon, confirmDialog, toast } from './lib/dom.js';
+import {
+  h,
+  button,
+  uiIcon,
+  confirmDialog,
+  toast,
+  appContext,
+  errorMessage,
+  logEntry,
+  unexpectedErrorToast,
+} from './lib/dom.js';
+import { reportProblemDialog } from './components/report-dialog.js';
 import { state, loadAll, on, api } from './lib/state.js';
 import * as library from './views/library.js';
 import * as generator from './views/generator.js';
@@ -18,6 +29,23 @@ let current = { name: null, unmount: null };
 const viewHost = document.getElementById('view');
 const nav = document.getElementById('nav');
 const updateBanner = document.getElementById('update-banner');
+
+/* -- Erreurs non prévues ------------------------------------------------ */
+// Notées dans le journal, puis signalées par un message sans trace technique (détails copiables).
+// Une même erreur répétée en boucle n'affiche qu'un message toutes les 5 secondes.
+let lastUnexpected = { text: '', at: 0 };
+function unexpected(kind, failure) {
+  const detail = failure?.stack || `${failure?.message || failure || 'erreur inconnue'}`;
+  logEntry('error', kind, detail);
+  const now = Date.now();
+  if (detail === lastUnexpected.text && now - lastUnexpected.at < 5000) return;
+  lastUnexpected = { text: detail, at: now };
+  unexpectedErrorToast(detail);
+}
+window.addEventListener('error', (event) => unexpected('erreur', event.error || event.message));
+window.addEventListener('unhandledrejection', (event) => unexpected('promesse', event.reason));
+// Erreur non prévue du processus principal : déjà notée dans le journal par celui-ci.
+window.studio?.onUnexpectedError?.((failure) => unexpectedErrorToast(failure?.detail || failure?.message));
 
 /* -- Garde des modifications non enregistrées ------------------------ */
 function setDirty(viewName, dirty) {
@@ -109,11 +137,23 @@ async function start() {
   try {
     await loadAll();
   } catch (error) {
+    logEntry('error', 'chargement', error?.stack || error);
     viewHost.replaceChildren(
-      h('div', { class: 'empty empty--large' }, h('p', {}, `Chargement impossible : ${error.message}`)),
+      h(
+        'div',
+        { class: 'empty empty--large' },
+        h('p', {}, `Chargement impossible : ${errorMessage(error)}`),
+        h(
+          'p',
+          { class: 'row row--wrap' },
+          button('Ouvrir le journal', { icon: 'doc', size: 'small', onClick: () => api.openLog() }),
+          button('Signaler un problème', { icon: 'help', size: 'small', onClick: () => reportProblemDialog() }),
+        ),
+      ),
     );
     return;
   }
+  appContext.version = state.info.version;
   applyAppTheme();
   on('settings', applyAppTheme);
   document.getElementById('app-version').textContent = `v${state.info.version}`;

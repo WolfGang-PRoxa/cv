@@ -10,6 +10,8 @@
 import { app } from 'electron';
 import updaterPackage from 'electron-updater';
 
+import * as log from './logger.js';
+
 const { autoUpdater } = updaterPackage;
 
 let sendStatus = () => {};
@@ -36,13 +38,22 @@ function configure() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('checking-for-update', () => emit({ state: 'checking' }));
-  autoUpdater.on('update-available', (info) => emit({ state: 'available', version: info.version }));
+  autoUpdater.on('update-available', (info) => {
+    log.info('mise à jour', `Version ${info.version} disponible`);
+    emit({ state: 'available', version: info.version });
+  });
   autoUpdater.on('update-not-available', () => emit({ state: 'up-to-date' }));
   autoUpdater.on('download-progress', (progress) =>
     emit({ state: 'downloading', percent: Math.round(progress.percent) }),
   );
-  autoUpdater.on('update-downloaded', (info) => emit({ state: 'downloaded', version: info.version }));
-  autoUpdater.on('error', (error) => emit({ state: 'error', message: shortMessage(error) }));
+  autoUpdater.on('update-downloaded', (info) => {
+    log.info('mise à jour', `Version ${info.version} téléchargée`);
+    emit({ state: 'downloaded', version: info.version });
+  });
+  autoUpdater.on('error', (error) => {
+    log.warn('mise à jour', error);
+    emit({ state: 'error', message: shortMessage(error) });
+  });
 }
 
 export function initUpdater(send) {
@@ -65,6 +76,7 @@ export async function checkForUpdates() {
   try {
     await autoUpdater.checkForUpdates();
   } catch (error) {
+    // Déjà noté dans le journal par l'événement « error » d'electron-updater.
     emit({ state: 'error', message: shortMessage(error) });
   }
   return lastStatus;

@@ -1,6 +1,7 @@
 // Processus principal de CV Studio.
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell } from 'electron';
+import os from 'node:os';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +11,8 @@ import * as exporter from './exporter.js';
 import * as github from './github.js';
 import * as shortcuts from './shortcuts.js';
 import * as sync from './sync.js';
+import * as log from './logger.js';
+import { issueUrl } from '../shared/report.js';
 import { describeDisplays, initialWindowState, MIN_HEIGHT, MIN_WIDTH } from './window-bounds.js';
 import { checkForUpdates, getUpdateStatus, initUpdater, installUpdateNow } from './updater.js';
 
@@ -20,12 +23,47 @@ if (process.env.CV_STUDIO_USER_DATA) app.setPath('userData', process.env.CV_STUD
 
 app.setAppUserModelId('fr.wolfgangproxa.cvstudio');
 
+/* -- Erreurs non prévues ------------------------------------------------ */
+// Notées dans le journal ; la fenêtre affiche un message avec « Copier les détails » et
+// « Ouvrir le journal » (sans écouteur, Electron afficherait une boîte avec la pile technique).
+function reportUnexpected(scope, failure) {
+  log.error(scope, failure);
+  mainWindow?.webContents.send('app:unexpected-error', {
+    message: log.clean(String(failure?.message || failure || 'erreur inconnue')).split('\n')[0],
+    detail: log.clean(String(failure?.stack || failure || '')),
+  });
+}
+process.on('uncaughtException', (failure) => reportUnexpected('principal', failure));
+process.on('unhandledRejection', (reason) => reportUnexpected('principal', reason));
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason !== 'clean-exit') log.warn('processus', `${details.type} arrêté : ${details.reason}`);
+});
+app.on('render-process-gone', (_event, contents, details) => {
+  if (details.reason === 'clean-exit') return;
+  log.error('fenêtre', `La fenêtre s'est arrêtée : ${details.reason} (code ${details.exitCode})`);
+  if (!mainWindow || contents !== mainWindow.webContents) return;
+  const choice = dialog.showMessageBoxSync(mainWindow, {
+    type: 'error',
+    buttons: ['Recharger', 'Ouvrir le journal', 'Fermer'],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+    title: 'CV Studio',
+    message: 'La fenêtre de CV Studio s’est arrêtée de façon inattendue.',
+    detail: 'Le problème a été noté dans le journal. Les modifications déjà enregistrées ne sont pas perdues.',
+  });
+  if (choice === 0) mainWindow.reload();
+  else if (choice === 1) shell.openPath(log.getLogFile());
+  else mainWindow.destroy();
+});
+
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  log.initLogger();
   app.on('second-instance', () => {
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -130,11 +168,11 @@ async function captureAndQuit(target) {
     } else if (step.startsWith('frame:')) {
       // Exécution dans le cadre d'aperçu du CV (iframe isolée).
       const frame = mainWindow.webContents.mainFrame.frames[0];
-      await frame?.executeJavaScript(step.slice(6)).catch((error) => console.error('Étape en échec :', error.message));
+      await frame?.executeJavaScript(step.slice(6)).catch((error) => log.warn('capture', 'Étape en échec :', error));
     } else {
       await mainWindow.webContents
         .executeJavaScript(step)
-        .catch((error) => console.error('Étape en échec :', error.message));
+        .catch((error) => log.warn('capture', 'Étape en échec :', error));
     }
   }
   await new Promise((resolve) => setTimeout(resolve, 900));
@@ -144,7 +182,16 @@ async function captureAndQuit(target) {
 }
 
 function registerIpc() {
-  const handle = (channel, fn) => ipcMain.handle(channel, (_event, ...args) => fn(...args));
+  // Toute commande en échec est notée dans le journal, avec son nom, puis l'erreur est renvoyée à la fenêtre.
+  const handle = (channel, fn) =>
+    ipcMain.handle(channel, async (_event, ...args) => {
+      try {
+        return await fn(...args);
+      } catch (failure) {
+        log.error(`commande ${channel}`, failure);
+        throw failure;
+      }
+    });
 
   handle('app:info', () => ({
     version: app.getVersion(),
@@ -185,6 +232,24 @@ function registerIpc() {
   handle('export:pdf', (payload) => exporter.exportPdf(mainWindow, payload));
   handle('export:browser', (payload) => exporter.openInBrowser(payload));
   handle('data:open-folder', () => shell.openPath(storage.getDataDir()));
+
+  handle('log:write', (level, scope, message) => log.writeFromRenderer(level, scope, message));
+  handle('log:open', () => shell.openPath(log.getLogFile()));
+  handle('log:open-folder', () => shell.openPath(log.getLogDir()));
+  handle('log:path', () => log.getLogFile());
+  handle('clipboard:write', (text) => clipboard.writeText(log.clean(String(text ?? '').slice(0, 20000))));
+  handle('report:open', async ({ title, description, includeLog } = {}) => {
+    const repo = (await github.defaultRepo()) || 'WolfGang-PRoxa/cv';
+    const url = issueUrl(repo, {
+      title: String(title || '').slice(0, 200),
+      description: log.clean(String(description || '').slice(0, 3000)),
+      version: `${app.getVersion()}${app.isPackaged ? '' : ' (développement)'}`,
+      system: `${os.version()} (${os.release()}, ${process.arch})`,
+      logLines: includeLog ? log.tail(50) : [],
+    });
+    log.info('signalement', 'Page « New issue » ouverte sur GitHub');
+    return shell.openExternal(url);
+  });
 
   // Le jeton GitHub reste dans le processus principal : il est retiré des paramètres
   // envoyés à l'interface, et l'interface ne peut pas le modifier par ce biais.

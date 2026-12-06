@@ -1618,6 +1618,52 @@ textarea.input {
 .toast--error {
   background: #8f2633;
 }
+.toast--actions {
+  align-items: flex-start;
+  pointer-events: auto;
+}
+.toast-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.toast-action,
+.toast-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 7px;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.12);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.toast-action {
+  padding: 4px 9px;
+}
+.toast-close {
+  flex: none;
+  padding: 3px;
+  border-color: transparent;
+  background: transparent;
+}
+.toast-action:hover,
+.toast-close:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.toast-action:focus-visible,
+.toast-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
 
 @media (max-width: 1280px) {
   .editor {

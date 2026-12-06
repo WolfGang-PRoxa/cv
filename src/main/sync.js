@@ -23,6 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import * as storage from './storage.js';
+import * as log from './logger.js';
 import { networkMessage } from './github.js';
 import { createClient, DEFAULT_SERVICE, PROVIDERS, ServiceError, sha256, signIn } from './sync-service.js';
 import { planSync } from '../shared/sync-merge.js';
@@ -433,6 +434,7 @@ async function runSync() {
     if (changedLocally) dataChanged();
   } catch (error) {
     const message = error instanceof ServiceError ? error.message : networkMessage(error);
+    log.warn('synchro', message, error instanceof ServiceError ? `(code ${error.code || '?'})` : error);
     setStatus({ state: 'error', error: message, errorCode: error?.code || null });
   }
 }

@@ -1,8 +1,9 @@
-// Vue « Paramètres » : mises à jour, publication, synchronisation, raccourcis, fenêtre au lancement, apparence, données.
+// Vue « Paramètres » : mises à jour, publication, synchronisation, raccourcis, fenêtre au lancement, apparence, données, aide.
 
 import { h, button, uiIcon, toast, confirmDialog, debounce, errorMessage } from '../lib/dom.js';
 import { state, api, on, saveSettings, saveBase } from '../lib/state.js';
 import { createWindowFrame } from '../components/window-frame.js';
+import { reportProblemDialog } from '../components/report-dialog.js';
 import { normalizeCv } from '../../shared/cv/schema.js';
 
 const MIN = { width: 960, height: 640 };
@@ -311,6 +312,32 @@ export function mount(container) {
     ),
   );
 
+  /* -- Aide : journal et signalement --------------------------------- */
+  const logPathLine = h('p', { class: 'muted' });
+  api
+    .getLogPath()
+    .then((file) => {
+      logPathLine.textContent = file;
+    })
+    .catch(() => {});
+  const helpCard = h(
+    'section',
+    { class: 'card' },
+    h('div', { class: 'card-head' }, uiIcon('help', 20), h('div', {}, h('h2', {}, 'Aide'), logPathLine)),
+    h(
+      'p',
+      { class: 'muted' },
+      'Les erreurs sont notées dans ce journal, sans jeton ni mot de passe. En cas de problème, il aide à comprendre ce qui s’est passé : « Signaler un problème » ouvre une issue GitHub déjà remplie.',
+    ),
+    h(
+      'div',
+      { class: 'row row--wrap' },
+      button('Ouvrir le journal', { icon: 'doc', size: 'small', onClick: () => api.openLog() }),
+      button('Ouvrir le dossier des journaux', { icon: 'folder', size: 'small', onClick: () => api.openLogFolder() }),
+      button('Signaler un problème', { icon: 'help', size: 'small', onClick: () => reportProblemDialog() }),
+    ),
+  );
+
   async function importBase() {
     if (state.dirtyGuards.size) {
       toast('Enregistrer ou abandonner d’abord les modifications en cours.', { type: 'error' });
@@ -365,6 +392,7 @@ export function mount(container) {
       windowCard,
       appearanceCard,
       dataCard,
+      helpCard,
     ),
   );
 
@@ -576,7 +604,7 @@ function createSyncCard(cleanups) {
     try {
       await task();
     } catch (error) {
-      toast(`Synchronisation : ${errorMessage(error)}`, { type: 'error', duration: 7000 });
+      toast(`Synchronisation : ${errorMessage(error)}`, { type: 'error', duration: 7000, error });
     } finally {
       busy = false;
       render();
@@ -654,7 +682,7 @@ function createSyncCard(cleanups) {
       chooseAccount = false;
       account = undefined;
       if (state.sync.state === 'error')
-        toast(`Synchronisation : ${state.sync.error}`, { type: 'error', duration: 7000 });
+        toast(`Synchronisation : ${state.sync.error}`, { type: 'error', duration: 7000, error: state.sync.error });
       else toast(`Ce poste est connecté avec le compte ${PROVIDER_NAMES[provider]} ${state.sync.login || ''}`.trim());
     });
   }
@@ -1140,7 +1168,7 @@ function createShortcutsCard(cleanups) {
       const message = describeShortcutResult(result, location.label);
       toast(message.text, { type: message.type, duration: 5000 });
     } catch (error) {
-      toast(`Raccourci : ${errorMessage(error)}`, { type: 'error', duration: 6000 });
+      toast(`Raccourci : ${errorMessage(error)}`, { type: 'error', duration: 6000, error });
       refresh();
     } finally {
       busy = false;

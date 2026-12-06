@@ -266,7 +266,7 @@ export function mount(container, params, { navigate }) {
           : await api.exportHtml(renderExport(cv, hidden), name);
       if (!result.canceled) toast(`CV exporté : ${result.filePath}`);
     } catch (error) {
-      toast(`Export impossible : ${error.message}`, { type: 'error', duration: 6000 });
+      toast(`Export impossible : ${errorMessage(error)}`, { type: 'error', duration: 6000, error });
     }
   }
 
@@ -274,7 +274,7 @@ export function mount(container, params, { navigate }) {
     try {
       await api.openInBrowser(renderExport(cv, hidden), name);
     } catch (error) {
-      toast(`Ouverture impossible : ${error.message}`, { type: 'error' });
+      toast(`Ouverture impossible : ${errorMessage(error)}`, { type: 'error', error });
     }
   }
 
@@ -546,7 +546,7 @@ export function mount(container, params, { navigate }) {
           : 'Aucune publication de ce CV sur GitHub',
       );
     } catch (error) {
-      toast(`Lecture des releases impossible : ${errorMessage(error)}`, { type: 'error', duration: 6000 });
+      toast(`Lecture des releases impossible : ${errorMessage(error)}`, { type: 'error', duration: 6000, error });
     }
   }
 
@@ -563,7 +563,7 @@ export function mount(container, params, { navigate }) {
       await saveCv({ ...cv, releases: (cv.releases || []).filter((item) => item.tag !== release.tag) });
       toast('Release supprimée');
     } catch (error) {
-      toast(`Suppression impossible : ${errorMessage(error)}`, { type: 'error', duration: 6000 });
+      toast(`Suppression impossible : ${errorMessage(error)}`, { type: 'error', duration: 6000, error });
     }
   }
 

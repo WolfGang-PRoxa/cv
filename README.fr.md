@@ -64,6 +64,7 @@ Dans les champs de texte long :
 - **Publication sur GitHub** : dépôt cible (par défaut, celui de l'application) et connexion. L'application utilise le jeton personnel enregistré (chiffré par Windows, jamais transmis à l'interface), sinon celui de GitHub CLI (`gh auth login`). Un jeton à accès précis limité au dépôt, avec la permission « Contents » en lecture et écriture, suffit.
 - **Apparence** : thème de l'application (selon Windows, clair ou sombre).
 - **Données** : ouverture du dossier de données, export et import de la base en JSON, restauration de la base d'origine.
+- **Aide** : ouverture du journal des erreurs ou de son dossier, et « Signaler un problème », qui ouvre une issue déjà remplie sur ce dépôt (voir « Journal des erreurs » ci-dessous).
 
 ## Installation
 
@@ -90,6 +91,12 @@ Les données sont enregistrées dans `%APPDATA%\CV Studio` (la base et les CV pe
 Au premier lancement, la base est initialisée avec un CV d'exemple fictif (Camille Martin) livré dans l'application. Pour partir de son propre CV, utiliser « Importer une base (JSON) » dans les paramètres. Aucune donnée personnelle n'est livrée dans l'application ni dans ce dépôt public. La désinstallation conserve ce dossier.
 
 Un CV généré conserve une copie de la base au moment de sa création : modifier la base ne change pas un CV déjà envoyé. La mise à jour depuis la base se fait sur demande, CV par CV.
+
+### Journal des erreurs
+
+L'application écrit son journal dans `%APPDATA%\CV Studio\logs\cv.log`, jamais dans le dossier synchronisé. Chaque ligne indique la date, le niveau (`ERROR`, `WARN`, `INFO`), la version de l'application et la partie concernée, par exemple `2026-12-06 14:05:09 ERROR v0.9.0 [commande export:pdf] …`. Au-delà de 1 Mo, `cv.log` devient `cv.1.log`, puis `cv.2.log` ; les lignes plus anciennes sont supprimées. Les jetons, en-têtes d'autorisation, valeurs chiffrées (`enc:…`), paramètres sensibles des adresses (`code`, `state`, `token`…) et le dossier personnel de l'utilisateur (remplacé par `%USERPROFILE%`) sont masqués avant toute écriture.
+
+Les messages d'erreur d'un vrai échec proposent « Copier les détails » et « Ouvrir le journal ». « Signaler un problème », dans Paramètres › Aide, ouvre la page « New issue » de ce dépôt sur GitHub, déjà remplie avec la version, Windows, la description et, si la case est cochée, les 50 dernières lignes du journal : il reste à la relire et à la valider.
 
 ## Développement
 
@@ -166,6 +173,8 @@ src/
     storage.js          Lecture et écriture des données
     exporter.js         Exports PDF, HTML, JSON
     updater.js          Mises à jour automatiques (electron-updater)
+    logger.js           Journal des erreurs (%APPDATA%\CV Studio\logs)
+    log-core.js         Lignes du journal, rotation et masquage des secrets (testé)
     github.js           Publication des CV en releases GitHub
     sync.js             Synchronisation entre postes (compte ou dossier)
     sync-service.js     Client du service de synchronisation et connexion par le navigateur (testé)
@@ -180,6 +189,7 @@ src/
     components/         Aperçu, formulaires, cadre de position de la fenêtre
     lib/                Utilitaires d'interface, état partagé
   shared/github-tags.js Règles des tags de releases de CV
+  shared/report.js      Issue GitHub préremplie de « Signaler un problème » (testé)
   shared/sync-merge.js  Fusion à trois versions de la synchronisation (vérifiée par check.mjs et les tests)
   shared/cv/            Moteur de CV, commun à l'interface et aux exports
     schema.js           Types de blocs et de composants, champs éditables
